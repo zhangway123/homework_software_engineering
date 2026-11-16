@@ -25,7 +25,7 @@ struct Conversation {
         c.sellerId = mySellerId;
         c.createdAt = now;
         c.lastMessageAt = now;
-        return c;                            
+        return c;
     }
 };
 //

@@ -28,7 +28,7 @@ Result<long long> ProductService::addProduct(long long accountId) {
         return Result<long long>::fail(Err::Unauthorized, "invalid account id");
 
     if (!accountIt->second.hasAbility(Seller))
-        return Result<long long>::fail(Err::Forbidden,"No Accessibility!");
+        return Result<long long>::fail(Err::Forbidden, "No Accessibility!");
 
     long long id = store.newId();
     store.products[id] = Commodity::create(id, accountId);
@@ -126,7 +126,7 @@ Status ProductService::review(
         return Status::fail(Err::Unauthorized, "invalid review application id");
 
     if (!adminIt->second.hasAbility(Admin))
-        return Status::fail(Err::Forbidden,"No Accessibility!");
+        return Status::fail(Err::Forbidden, "No Accessibility!");
 
     ReviewApplication& ra = raIt->second;
 
@@ -161,7 +161,7 @@ Status ProductService::review(
     return Status::good();
 }
 
-Status ProductService::removeFromShelf(long long operatorId,long long productId){
+Status ProductService::removeFromShelf(long long operatorId, long long productId){
     std::lock_guard<std::mutex> lock(store.mutexLock);
 
     auto accountIt = store.accounts.find(operatorId);

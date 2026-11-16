@@ -26,7 +26,7 @@ struct Message {
         m.kind = myKind;
         m.content = myContent;
         m.sentAt =  now;
-        return m;                           
+        return m;
     }
 };
 

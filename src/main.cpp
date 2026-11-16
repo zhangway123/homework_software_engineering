@@ -39,7 +39,7 @@ int main(int argc, char** argv){
         else std::cerr << "invalid port: " << argv[1] << ", fallback to 8080\n";
     }
 
-    WebUI ui(auth, product, trade, returns, search, port);
+    WebUI ui(auth, product, trade, returns, search, messages, port);
     ui.run();
     return 0;
 }

@@ -11,26 +11,26 @@
 //
 // 匿名 namespace 里的常量与小工具：
 namespace{
-    constexpr std::chrono::seconds kMessageRetention{30 * 24 * 60 * 60};  // REQ-006
-    constexpr std::size_t kMaxContentLength = 2000;
+constexpr std::chrono::seconds kMessageRetention{30 * 24 * 60 * 60};  // REQ-006
+constexpr std::size_t kMaxContentLength = 2000;
 
-    //   std::string conversationKey(long long productId, long long buyerId, long long sellerId)
-    //       -> std::to_string(productId) + ":" + std::to_string(buyerId) + ":"
-    //          + std::to_string(sellerId)
-    std::string conversationKey(long long productId, long long buyerId, long long sellerId){
-        return std::to_string(productId) + ":" + std::to_string(buyerId) + ":" + std::to_string(sellerId);
+//   std::string conversationKey(long long productId, long long buyerId, long long sellerId)
+//       -> std::to_string(productId) + ":" + std::to_string(buyerId) + ":"
+//          + std::to_string(sellerId)
+std::string conversationKey(long long productId, long long buyerId, long long sellerId){
+    return std::to_string(productId) + ":" + std::to_string(buyerId) + ":" + std::to_string(sellerId);
 
-    }
-    //   bool isParticipant(const Conversation& c, long long accountId)
-    //       -> c.buyerId == accountId || c.sellerId == accountId
-    bool isParticipant(const Conversation& c, long long accountId){
-        return c.buyerId == accountId || c.sellerId == accountId;
-    }
+}
+//   bool isParticipant(const Conversation& c, long long accountId)
+//       -> c.buyerId == accountId || c.sellerId == accountId
+bool isParticipant(const Conversation& c, long long accountId){
+    return c.buyerId == accountId || c.sellerId == accountId;
+}
 
-    //   bool looksLikeImageUrl(const std::string& s)
-    //       -> 非空、长度 <= kMaxContentLength、后缀（忽略大小写）在
-    //          .png/.jpg/.jpeg/.gif/.webp 内
-    
+//   bool looksLikeImageUrl(const std::string& s)
+//       -> 非空、长度 <= kMaxContentLength、后缀（忽略大小写）在
+//          .png/.jpg/.jpeg/.gif/.webp 内
+
 }
 
 
@@ -91,7 +91,7 @@ Result<long long> MessageService::openConversation(long long buyerId, long long 
         return Result<long long>::fail(Err::InvalidArg, "cannot talk to yourself!");
     }
 
-    std::string key = conversationKey(productId,buyerId,p.sellerId);
+    std::string key = conversationKey(productId, buyerId, p.sellerId);
 
     auto keyIt = store.conversationIndex.find(key);
 
@@ -289,7 +289,7 @@ std::vector<Conversation> MessageService::listConversations(long long accountId)
     });
 
     return Convs;
-    
+
 
 }
 

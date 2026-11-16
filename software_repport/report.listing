@@ -1,0 +1,34 @@
+Status ProductService::saveDraft(
+    long long sellerId,
+    long long productId,
+    const std::string& title,
+    const std::string& description,
+    const std::string& category,
+    double price,
+    int remaining
+) {
+    std::lock_guard<std::mutex> lock(store.mutexLock);
+
+    auto accountIt = store.accounts.find(sellerId);
+    if (accountIt == store.accounts.end())
+        return Status::fail(Err::Unauthorized, "invalid account id");
+    if (!accountIt->second.hasAbility(Seller))
+        return Status::fail(Err::Forbidden, "No Accessibility!");
+
+    auto productIt = store.products.find(productId);
+    if (productIt == store.products.end())
+        return Status::fail(Err::NotFound, "invalid product id");
+    if (productIt->second.sellerId != sellerId)
+        return Status::fail(Err::Forbidden, "not your product");
+    // 只有草稿与已下架商品可编辑；已发布商品须走修改审核（REQ-009），不能直接改
+    if (productIt->second.status != ProductStatus::Draft &&
+        productIt->second.status != ProductStatus::OffShelf)
+        return Status::fail(Err::InvalidState, "only draft or offshelf can be edited");
+    if (price < 0 || remaining < 0)
+        return Status::fail(Err::InvalidArg, "price and remaining must be non-negative");
+
+    productIt->second.modify(title, description, category, price, remaining);
+
+    productIt->second.savedAt = clock.now();
+    return Status::good();
+}

@@ -10,7 +10,7 @@
 
 
 struct ReturnService {
-    explicit ReturnService(Store& store, Clock& clock):store(store),clock(clock){}
+    explicit ReturnService(Store& store, Clock& clock):store(store), clock(clock){}
 
     // 买家对已付款的订单发起退货申请（REQ-016）
     Result<long long> apply(long long buyerId, long long orderId, const std::string& reason = "");

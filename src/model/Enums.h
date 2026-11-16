@@ -2,7 +2,7 @@
 
 enum Role : unsigned { Buyer = 1, Seller = 2, Admin = 4 };
 
-enum class ProductStatus { Draft, PendingReview,Published,OffShelf,Hidden };
+enum class ProductStatus { Draft, PendingReview, Published, OffShelf, Hidden };
 
 enum class ReservationStatus {Pending, Confirmed, Completed, Cancelled};
 
@@ -11,7 +11,7 @@ enum class ReviewStatus      { Pending, Approved, Rejected };
 // 审核类型：新发布 / 已发布商品修改（REQ-008、REQ-009）
 enum class ReviewType        { Create, Modify };
 
-enum class OrderStatus       { PendingPayment, Paid, Shipped, Completed, Closed ,Returned};
+enum class OrderStatus       { PendingPayment, Paid, Shipped, Completed, Closed , Returned};
 
 enum class EscrowStatus      { Held, Released, Refunded };
 

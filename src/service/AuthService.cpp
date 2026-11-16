@@ -2,22 +2,23 @@
 
 
 
-Result<long long> AuthService::registerUser(std::string name,std::string password){
+Result<long long> AuthService::registerUser(std::string name, std::string password){
 
     std::lock_guard<std::mutex> lock(store.mutexLock);
-    
-    if (store.usernameIndex.count(name)) 
+
+    if (store.usernameIndex.count(name))
         return Result<long long>::fail(Err::InvalidArg, "username taken");
     long long id = store.newId();
-    store.accounts[id] = Account::create(id, Buyer, name, password);
+    // 自助注册的账号同时具备买家与卖家能力（Role 是位掩码，3 = Buyer | Seller）
+    store.accounts[id] = Account::create(id, static_cast<Role>(Buyer | Seller), name, password);
     store.usernameIndex[name] = id;
     return Result<long long>::good(id);
 
 
 }
 
-Result<long long> AuthService::login(std::string name,std::string password){
-    
+Result<long long> AuthService::login(std::string name, std::string password){
+
     // 登录失败统一提示，不区分“用户不存在”和“密码错误”（REQ-027）
     if (store.usernameIndex.count(name) == 0)
         return Result<long long>::fail(Err::Unauthorized, "invalid username or password");
@@ -28,7 +29,7 @@ Result<long long> AuthService::login(std::string name,std::string password){
 
 }
 
-Result<long long> AuthService::createAccount(std::string name,std::string password,Role role){
+Result<long long> AuthService::createAccount(std::string name, std::string password, Role role){
 
     std::lock_guard<std::mutex> lock(store.mutexLock);
 

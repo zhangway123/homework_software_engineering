@@ -1,0 +1,661 @@
+\documentclass[UTF8,a4paper,zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\usepackage{graphicx}
+\graphicspath{{fig/}}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{tikz}
+\usepackage{amsmath}
+\newtheorem{theorem}{\indent 定理}[section]
+\newtheorem{lemma}[theorem]{\indent 引理}
+\newtheorem{proposition}[theorem]{\indent 命题}
+\newtheorem{corollary}[theorem]{\indent 推论}
+\newtheorem{definition}{\indent 定义}[section]
+\newtheorem{example}{\indent 例}[section]
+\newtheorem{remark}{\indent 注}[section]
+\newenvironment{solution}{\begin{proof}[\indent\bf 解]}{\end{proof}}
+\renewcommand{\proofname}{\indent\bf 证明}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% ===== 代码框：C++ 语法高亮 + 自动换行 + 便于复制 =====
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\tcbuselibrary{listings,breakable}
+
+\definecolor{codebg}{HTML}{F7F8FA}      % 代码框底色
+\definecolor{codeframe}{HTML}{CBD2DA}   % 代码框边线
+\definecolor{codekw}{HTML}{0B57D0}      % 关键字
+\definecolor{codecmt}{HTML}{2E7D32}     % 注释
+\definecolor{codestr}{HTML}{A31515}     % 字符串
+
+\lstdefinestyle{cppstyle}{
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecmt}\itshape,
+  stringstyle=\color{codestr},
+  numberstyle=\ttfamily\scriptsize\color{gray},
+  showstringspaces=false,       % 不在空格处显示占位符，复制时不带多余字符
+  keepspaces=true,              % 保留原始缩进
+  columns=fullflexible,         % 自然字距，复制出来不会带多余空白
+  basewidth=0.5em,
+  breaklines=true,              % 超宽自动换行
+  breakatwhitespace=false,      % 长标识符/注释也可断行
+  breakindent=0pt,
+  postbreak=\mbox{\textcolor{gray}{$\hookrightarrow$}\space}, % 换行续行标记
+  tabsize=4,
+  upquote=true,                 % 引号保持直引号，复制后仍是 C++ 合法字符
+  extendedchars=false,          % 交给 xeCJK 处理中文注释
+  aboveskip=0pt, belowskip=0pt,
+  frame=none, xleftmargin=0pt, xrightmargin=0pt,
+}
+
+% 用法：\begin{cppcode}{标题} ... \end{cppcode}
+%       \begin{cppcode}[额外选项]{标题} ... \end{cppcode}
+% 可选参数可覆盖任意 tcolorbox 设置，例如 numbers=left 加行号
+% 超长行自动换行，续行以左边的 ↪ 标记；从 PDF 复制代码时按该标记合并即可
+\newtcblisting{cppcode}[2][]{
+  enhanced,
+  breakable,
+  listing only,
+  listing options={style=cppstyle},
+  colback=codebg,
+  colframe=codeframe,
+  boxrule=0.4pt,
+  arc=1.5mm,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  colbacktitle=codeframe!30!white,
+  coltitle=black,
+  fonttitle=\ttfamily\small\bfseries,
+  title={#2},
+  #1
+}
+
+\setlength{\tabcolsep}{4pt}
+
+\tikzset{
+  proc/.style={rectangle, rounded corners, draw=black!65, fill=blue!5,
+    align=center, text width=2.8cm, minimum height=0.8cm, font=\small, inner sep=3pt},
+  procw/.style={proc, text width=3.4cm},
+  dec/.style={diamond, draw=black!65, fill=orange!12, align=center,
+    aspect=2.6, font=\small, inner sep=1pt},
+  arr/.style={-{Latex[length=2mm]}, thick, draw=black!70},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue
+}
+
+\setlist[itemize]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+\setlist[enumerate]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+
+\title{实验三：软件实现}
+\author{241840078 张惠泽}
+\date{2026 年 11月 12 日}
+
+\begin{document}
+
+\maketitle
+
+% ===== 摘要（与标题同在第一页） =====
+\begin{abstract}
+本文是“实验三：软件实现”的总结报告，说明如何从 UML 模型出发，按照
+controller $\rightarrow$ application service $\rightarrow$ domain $\rightarrow$
+repository/infrastructure 的分层结构实现一个校园二手交易平台。
+仓储层以 \texttt{Store} 中的多张哈希表建立 id 到对象实例的映射，并用互斥锁保证并发安全；
+领域层给出 \texttt{Account}、\texttt{Commodity}、\texttt{Reservation}、\texttt{Order}
+等基础模型及其属性设计；应用服务层按“加锁—鉴权—业务逻辑—返回”的步骤实现用例，
+并讨论了充血模型与贫血模型的取舍、以及防御性编程在状态校验与边界检查中的作用。
+最后介绍基于 g++ 与 make 的编译流程、主要用户操作流程的运行结果，以及项目的 Git 远程管理方式。
+
+\begin{enumerate}
+  \item 你是如何将UML图转换为代码的，最后实现的软件源代码规模是多少:2300+lines（agent-designed ui excluded）
+  \item 你让大模型帮助你做了哪些工作:debug，设计代码框架，设计ui，controller层（转发来自前端的请求给后端Service层）以及上面的摘要
+  \item 如果大模型生成的内容不符合你的预期，你是怎么做的：见目录中的各个思考部分
+\end{enumerate}
+\end{abstract}
+
+% ===== 目录页 =====
+\newpage
+\tableofcontents
+\newpage
+
+\section{根据UML图实现代码}
+
+一般的代码结构为：
+
+\begin{center}
+\small controller → application service → domain → repository/infrastructure
+\end{center}
+
+如图~\ref{fig:layered-arch} 所示。
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[node distance=0.7cm and 1.2cm]
+    \node[procw] (ctl) {Controller\\[1pt]{\scriptsize 接口适配，接收并解析请求}};
+    \node[procw, below=of ctl] (app) {Application Service\\[1pt]{\scriptsize 用例编排，事务与流程控制}};
+    \node[procw, below=of app] (dom) {Domain\\[1pt]{\scriptsize 领域模型与业务规则}};
+    \node[procw, below=of dom] (infra) {Repository / Infrastructure\\[1pt]{\scriptsize 持久化与外部系统集成}};
+
+    \draw[arr] (ctl) -- (app);
+    \draw[arr] (app) -- (dom);
+    \draw[arr] (dom) -- node[lbl, right] {依赖接口} (infra);
+    \draw[arr, dashed] (infra.east) -- ++(0.6,0) |- node[lbl, pos=0.25, right] {实现} (dom.east);
+  \end{tikzpicture}
+  \caption{分层代码结构与依赖方向}
+  \label{fig:layered-arch}
+\end{figure}
+
+搭建一个软件有点类似于搭建一个积木，Domain和Infrastructure层类似于积木本身，
+而Application Service主要涉及的即为如何把积木搭建起来，或者是积木该如何使用。\\
+
+实现的UML图一共由四种，每一类都对应于上述四层的不同层。
+对于本次实验（二手软件）而言，需要实现的代码层有：
+Application Service , Domain , Repository /
+Infrastructure ，
+而Controller 由于比较写起来较麻烦而且不需要有架构的思考，
+所以直接交给ai生成即可，本次报告仅讨论后面三层应该如何从
+UML图实现。
+\subsection{Repository /
+Infrastructure}
+
+这一部分主要是数据库的管理，直言即为key-value的映射库应该如何管理。\\
+
+虽然之后的工作中，由于要处理并发和实现数据的一致性，所以对一些内容做出了修改，
+但是我认为关于这部分的初稿代码最能体现这种\textbf{映射关系}，即：
+\begin{enumerate}
+  \item std::mutex 在不保证性能的条件下，唯一大锁 mutexLock 保证了数据并发安全；
+  \item 对于任何一个类的实例，它都有一个唯一的id，由newId()方法生成；
+  \item 对于任何一个id，由std::unordered\_map可以直接找到对应的实例；这构成了id到实例的单射；
+\end{enumerate}
+
+\begin{cppcode}{Store.h}
+struct Store{
+    std::mutex mutexLock;
+    long long nextId = 1;
+    long long newId() {return nextId ++;};
+
+    std::unordered_map<std::string, long long> usernameIndex;  // 唯一性
+
+    std::unordered_map<long long, Account> accounts;
+    std::unordered_map<long long, Commodity> products;
+    std::unordered_map<long long, ReviewApplication> reviewApps;
+    std::unordered_map<long long, Reservation> reservations;
+    std::unordered_map<long long, Order> orders;
+    std::unordered_map<long long, EscrowRecord> escrows;
+    std::unordered_map<long long, ReturnRequest> returnRequests;
+    std::unordered_map<long long, Conversation> conversations;
+
+    std::unordered_map<long long, Message> messages;
+    std::unordered_map<std::string, long long> conversationIndex;
+
+    std::unordered_map<long long, std::vector<long long>> messageIdsByConversation;
+};
+\end{cppcode}
+
+
+\subsection{Domain}
+
+
+Domain层主要依赖于类图的分析。
+
+根据uml类图的分析，可以简单地涉及如下基础类：\\
+Account,Commodity,Conversation,Enums,EscrowRecord, \\
+Message,Order,Reservation,ReturnRequest,ReviewApplication,\dots \\
+
+下面将会具体讲解上述的“基本积木”所包含的具体信息。
+
+\subsubsection{Account}
+
+Account 主要功能是：保存账号本身的状态，所以需要包括用户的id，name,password,所对应的身份等等，
+其实现如下（标题栏即为对应的源文件名）。
+
+\begin{cppcode}{Account.h}
+struct Account{
+    long long id;
+    Role role;
+    std::string userName;
+    std::string password;
+    double balance;
+
+    static Account create(long long myId,Role myRole,std::string myName,std::string myPassword);
+
+    bool hasAbility(Role r){
+        return (role & r) != 0;
+    }
+};
+\end{cppcode}
+
+\subsubsection{Commodity}
+
+Commodity 需要包含如下内容：
+\begin{enumerate}
+  \item id,sellerId: 商品对应id；商品售卖者对应id；
+  \item title,description,categoty,price,status: 商品的名称，描述，分类，价格，剩余量，状态;
+  \item saveAt: 商品保存时间（商品的状态为：Draft，即完成商品草稿的时间），便于管理员校对；
+\end{enumerate}
+
+\begin{cppcode}{Commodity.h}
+struct Commodity {
+    long long id;
+    long long sellerId;
+    std::string title, description, category;
+    double price;
+    int remaining;
+    ProductStatus status;
+
+    Clock::TimePoint savedAt{};
+
+    static Commodity create(long long myId,long long mySellerId);
+
+    void modify(std::string myName,std::string myDescription,std::string myCategory,double myPrice,int myRemaining);
+
+    bool can_reserve() const {
+        return remaining > 0 && (status == ProductStatus::Published);
+    }
+
+
+};
+\end{cppcode}
+
+
+\subsubsection{（ai的漏洞）思考：商品价格price应该使用double类型吗？}
+
+表示误差(represent error)：
+\begin{definition}
+  $re = \|float(x) - x\| \leq \frac{1}{2}ulp(x)$
+\end{definition}
+其中，ulp(x)是一个随着x线性增长的函数，可以粗略认为：
+在IEEE-754 double体系（尾数52位）下:
+\[
+   \frac{ulp(x)}{x} = 2^{-52} \approx 2.22 \times 10^{-16}
+\]
+考虑运算传播与累积，设平均交易额为b，交易次数为n，可以大概估算最坏误差为：
+\[
+   badre = 1.11 \times 10^{-16} \times n \times b;
+\]
+平均而言，采用一维随机游走进行估算：
+\[
+    avgre = \mathbf{E}[s] = \sqrt{\frac{2n}{\pi}} \times 1.11 \times 10^{-16} \times b
+\]
+由此可见，在实际应用中，最坏情况$n \times b \leq 10^{13}$,
+平均情况 $\sqrt{n} \times b \leq 10^{13}$，都能够保证不产生0.01的进位，这显然是可以做到的。
+
+但是，真正的问题不是误差的传播累积，而是类似于“$0.1 \times 3 \neq 0.3$”这种逻辑问题，
+上述分析表明，后者才是真正需要关注的地方，需要额外加措施以避免；
+
+
+\subsection{Reservation\&\&order}
+
+Reservation和order总体的设计逻辑差不多，所以在一块说明。
+
+\begin{cppcode}{Reservation.h}
+struct Reservation{
+    int id;
+    int sellerId;
+    int purchaserId;
+    int commodityId;
+
+    double commodityPrice;
+    int amount;
+
+    Clock::TimePoint createdAt{};
+    Clock::TimePoint confirmedAt{};
+
+    ReservationStatus status;
+
+    static Reservation create(long long reservationId,Commodity commodity,Account purchaser,int amount);
+};
+\end{cppcode}
+
+\begin{cppcode}{Order.h}
+struct Order{
+    int id;
+    int reservationId;
+    int buyerId;
+    int sellerId;
+    int commodityId;
+
+    double commodityPrice;
+    int amount;
+
+    double totalPrice;
+
+    OrderStatus status;
+
+    Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
+
+    static Order create(long long orderId,Reservation res,Account buyer);
+};
+\end{cppcode}
+
+
+\begin{enumerate}
+  \item id,reservationId,buyerId,sellerId,commodityId:顾名思义，便于键值表查询；
+  \item commodityPrice,amount,totalPrice:商品价格，总量，总价；
+  \item status:预约状态/订单状态，具体可见Enums.h；
+  \item payDeadline, paidAt, shippedAt, receivedAt ,createdAt,confirmedAt:一方面是为了
+        便于用户查看自己的订单和预约记录，另一方面也为一些timeout（超期）的判断提供了信息记录；
+
+\end{enumerate}
+
+\subsection{Application Service}
+
+
+\subsubsection{思考：为什么要将Service层和Domain层分开}
+
+\begin{definition}
+  充血模型与贫血模型
+\end{definition}
+
+充血模型(Rich domain model):领域对象既包含数据，也封装与该数据相关的业务行为；
+
+贫血模型(Anemic Domain Model):领域对象主要只包含属性以及getter/setter,几乎没有业务行为；
+业务行为和业务逻辑集中放在Service层。\\
+
+例如，对于一个用户类User,充血模型的写法为：User，保存自己的方法就保存在User类中，例如User.save();
+
+而对于贫血模型，写法为：User + UserManager,保存自己的方法则放在UserManager类中，
+例如UserManager.save(User)。\\
+
+显然，在充血模型的写法中，User.save()说明:对于每一个User的实例，它都必须要知道数据库的接口，以完成
+“save”这一功能（否则在内存中就会丢失）。而对于一个经常增删改查的系统，例如本次的二手交易软件，
+需要经常查询数据库时，我并不希望User能够直接拥有如此高的权限。由是，可以在User和Infrastructure
+层上架设一个更高层，以便完成数据的沟通，这就是Manager/Service层的由来。显然，这种写法更适合新手
+，学习门槛低（简化或者回避了“对象 = 算法 + 数据结构”这一命题）。\\
+
+但是，这样贫血模型的写法也存在问题。\textbf{领域驱动设计的提出者Eric Evans明确表明这种写法是“反模式”，即：
+这种设计把本应该封装在对象内的行为全部剥离，破坏了面向对象的封装特性，将大量业务逻辑集中在Service
+层后很容易产生大量难以维护的“上帝类”，在复杂业务场景下会出现逻辑分散，代码重复，状态一致性难以保证的
+问题。}\\
+
+万幸，本次二手交易平台的实验逻辑并不是很复杂。
+
+\subsubsection{Service ------ 拼搭积木的一般方法}
+
+
+对照类图，容易发现，一个类的attributes主要由domain层实现，而其方法由service层实现。
+考虑到一个account是二手软件设计的起点，所以不妨把account对应的service：AuthService.h作为
+service层讲解的开始。
+
+\begin{cppcode}{AuthService.h}
+struct AuthService{
+    explicit AuthService(Store& store, Clock& clock):store(store),clock(clock){}
+    
+    Result<long long> registerUser(std::string name,std::string password);
+
+    Result<long long> login(std::string name,std::string password);
+
+    // 系统预置 / 后台建号（REQ-003）：UI 测试页用它创建卖家、管理员账号
+    Result<long long> createAccount(std::string name,std::string password,Role role);
+
+    // 按 id 取账户快照，UI 用来展示当前登录用户及其角色
+    Result<Account> getAccount(long long id);
+
+    // 账户充值：增加可用余额（买家付款前需要先有余额）
+    Status recharge(long long accountId, double amount);
+
+private:
+    Store& store;
+    Clock& clock;
+};
+\end{cppcode}
+
+类图中Account有两个方法：register 和 login ，分别对应 registerUser 和 login 方法，
+其中 registerUser 负责 给定 名称和 密码，在数据库中建立新的name -> id 以及 id -> account 的映射，
+而login 则是根据这个独一无二的名称和对应的映射，找出这个account；recharge则是可以给accountId对应
+的账户充值；
+
+其余的方法主要负责为前端用户展示内容或者测试（包括即将展示的大部分名称带有“list”且未提到的方法）；\\
+
+对每一个具体方法的实现上，具体可以分为：加锁，鉴权，业务逻辑，返回这四步骤；以AuthService.h的
+AuthService::registerUser方法举例：\\
+
+\begin{cppcode}{AuthService::registerUser}
+Result<long long> AuthService::registerUser(std::string name,std::string password){
+    //加锁
+    std::lock_guard<std::mutex> lock(store.mutexLock);
+    //鉴权
+    if (store.usernameIndex.count(name)) 
+        return Result<long long>::fail(Err::InvalidArg, "username taken");
+    //业务逻辑
+    long long id = store.newId();
+    store.accounts[id] = Account::create(id, Buyer, name, password);
+    store.usernameIndex[name] = id;
+    //返回
+    return Result<long long>::good(id);
+}
+\end{cppcode}
+
+其余方法的实现类似，不过在实现上考虑略多（主要是在鉴权上需要\textbf{防御性编程}），思想是一致的。\\
+
+\subsubsection{思考：防御性编程（Defensive Programming）}
+使用coding agent完成的代码常常会对一些边界条件和约束条件欠考虑，这时候就需要分析代码，并采取一些防御性编程的手段。
+所谓防御性编程，即为：\textbf{要求开发者假设一切都可能出错，并通过显式条件检查确保系统不被无效输入或异常状态破坏。}\\
+
+常见的防御性编程手段包含：
+
+\begin{enumerate}
+  \item 参数验证（Precondition Checks）
+  \item 状态校验（State Validation）
+  \item 边界检查（Boundary Checking）
+  \item 防御性复制（Defensive Copy）
+  \item 不变式维护（Invariant Checking）
+\end{enumerate}
+
+例如，在本次实验中，原本if (productIt->second.status != ProductStatus::Draft \&\&
+        productIt->second.status != ProductStatus::OffShelf)条件
+        在我第一次根据ai生成的框架，手写时误写为if (productIt->second.status != ProductStatus::Draft),
+        导致商品状态机发生错误，即：下架（Offshelf）商品不能重新上架；并在测试的时候发现了这个错误；\\
+
+        如果没有防御性编程，这里什么性质的商品都能savedraft,矛盾；经过防御性编程以后，这里及时报错，并及时修正了这个错误；\\
+
+\begin{cppcode}{ProductService::saveDraft}
+Status ProductService::saveDraft(
+    long long sellerId,
+    long long productId,
+    const std::string& title,
+    const std::string& description,
+    const std::string& category,
+    double price,
+    int remaining
+) {
+    std::lock_guard<std::mutex> lock(store.mutexLock);
+
+    auto accountIt = store.accounts.find(sellerId);
+    if (accountIt == store.accounts.end())
+        return Status::fail(Err::Unauthorized, "invalid account id");
+    if (!accountIt->second.hasAbility(Seller))
+        return Status::fail(Err::Forbidden, "No Accessibility!");
+
+    auto productIt = store.products.find(productId);
+    if (productIt == store.products.end())
+        return Status::fail(Err::NotFound, "invalid product id");
+    if (productIt->second.sellerId != sellerId)
+        return Status::fail(Err::Forbidden, "not your product");
+    // 只有草稿与已下架商品可编辑；已发布商品须走修改审核（REQ-009），不能直接改
+    if (productIt->second.status != ProductStatus::Draft &&
+        productIt->second.status != ProductStatus::OffShelf)
+        return Status::fail(Err::InvalidState, "only draft or offshelf can be edited");
+    if (price < 0 || remaining < 0)
+        return Status::fail(Err::InvalidArg, "price and remaining must be non-negative");
+
+    productIt->second.modify(title, description, category, price, remaining);
+    
+    productIt->second.savedAt = clock.now();
+    return Status::good();
+}
+\end{cppcode}
+
+
+
+注意：防御性编程只是增加代码鲁棒性，使程序便于测试，不能代替异常处理机制，仍需try-catch;
+
+
+
+\section{代码的编译与运行结果}
+
+\subsection{代码的编译}
+本次的代码编译使用g++（c++17）进行代码编译，使用make进行管理和自动化构建流程。makefile文件在项目根目录下。操作系统是Windows（忽略未使用wsl带来的不专业性）。
+
+
+
+\subsubsection{make介绍}
+make 是用来根据 Makefile 自动决定并执行构建命令的工具，核心作用是增量构建和构建流程管理。
+
+\subsection{代码运行结果}
+由于之后有实验负责软件测试，所以这里就不对应实验一中的REQ要求进行表述了，而是从另一个方面，即用户使用的流程进行软件运行的描述。
+
+首先后端要做的事情是，运行./build/app.exe文件，出现如下窗口即为后端程序正在运行：
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{back_end.png}
+  \caption{后端程序展示}
+  \label{fig:back_end}
+\end{figure}
+
+然后点开浏览器（视为前端，需要支持cookie），输入：\url{http://127.0.0.1:8080/}出现如下界面即说明可以正常访问该软件后端：
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{login.png}
+  \caption{Login页面展示}
+  \label{fig:login}
+\end{figure}
+
+
+在左侧进行注册和完成登录后，进入主页面：
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{homepage.png}
+  \caption{homepage页面展示}
+  \label{fig:homepage}
+\end{figure}
+
+可见用户的homepage的顶栏有四个正常的栏目（测试准备不算入内，这一部分是便于测试设置的），分别
+对应着商品，消息，作为买家的我的订单和作为卖家的卖家中心。
+
+在卖家中心中，可以发布一个新商品，填写好相关信息后该商品将以草稿形式出现：
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{draft.png}
+  \caption{draft页面展示}
+  \label{fig:draft}
+\end{figure}
+
+提交审核后，该商品将提交给管理员进行审核。这时，需要在测试准备中添加一个管理员账号，
+在另一个浏览器界面下进行登录（或者退出登录再重新登录亦可）。
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{admin.png}
+  \caption{admin页面展示}
+  \label{fig:admin}
+\end{figure}
+
+在管理员的管理后台功能之中，可以发现：其存在审核，退货裁决，审核商品和订单的功能。
+现在对这件商品予以通过，返回原来的主界面，发现商品主页出现新的商品，说明添加商品成功；
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{add.png}
+  \caption{add页面展示}
+  \label{fig:add}
+\end{figure}
+
+成功上架商品以后，重新注册一个账号充当买家（同时充值1000元），买家在商品主页可以对关键词进行查询，并对商品进行预约和联系卖家，
+联系方式即为点击联系卖家进入消息页面，对选中的商品与卖家进行沟通：
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{buyer.png}
+  \caption{buyer页面展示}
+  \label{fig:buyer}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{seller.png}
+  \caption{seller页面展示}
+  \label{fig:seller}
+\end{figure}
+
+卖家可以点击卖家中心-预约来确认这个预约，确认后，买家需要在2小时内支付：
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{confirm.png}
+  \caption{confirm页面展示}
+  \label{fig:confirm}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{pay.png}
+  \caption{pay页面展示}
+  \label{fig:pay}
+\end{figure}
+
+
+支付后，卖家进行发货，买家收货后点击收货，一次不考虑退货的交易流程即到此为止。
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{confirm_receive (1).png}
+  \caption{c1页面展示}
+  \label{fig:c1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{confirm_receive (2).png}
+  \caption{c2页面展示}
+  \label{fig:c2}
+\end{figure}
+
+
+
+\section{Git远程代码管理展示}
+
+我已经将整个项目放到\url{https://github.com/zhangway123/homework_software_engineering}，如果您觉得我的工作做得不错的话，\textbf{请一定要给我的repository点star!}
+如果您觉得我的工作存在问题，请及时与我反馈，我的邮箱是\url{241840078@smail.nju.edu.cn}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{fig_git.png}
+  \caption{Git 远程仓库代码管理展示}
+  \label{fig:git}
+\end{figure}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+\end{document}

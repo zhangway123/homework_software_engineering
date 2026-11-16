@@ -14,7 +14,7 @@ struct Commodity {
     // 最后一次保存时间（草稿自最后一次保存起保留 30 天，REQ-007）
     Clock::TimePoint savedAt{};
 
-    static Commodity create(long long myId,long long mySellerId){
+    static Commodity create(long long myId, long long mySellerId){
         Commodity c;
         c.id = myId;
         c.sellerId = mySellerId;

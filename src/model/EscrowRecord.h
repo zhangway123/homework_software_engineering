@@ -7,14 +7,14 @@
 
 struct EscrowRecord {
 
-    long long id,orderId;
+    long long id, orderId;
     double amount;
     EscrowStatus status;
     Clock::TimePoint heldAt{};
     Clock::TimePoint releasedAt{};
     Clock::TimePoint refundedAt{};
 
-    static EscrowRecord create(long long myId,const Order& order){
+    static EscrowRecord create(long long myId, const Order& order){
         EscrowRecord er;
         er.id = myId;
         er.orderId = order.id;

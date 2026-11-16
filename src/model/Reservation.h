@@ -20,7 +20,7 @@ struct Reservation{
 
 
 
-    static Reservation create(long long reservationId,Commodity commodity,Account purchaser,int amount){
+    static Reservation create(long long reservationId, Commodity commodity, Account purchaser, int amount){
         Reservation r;
         r.id = reservationId;
         r.status = ReservationStatus::Pending;
@@ -32,5 +32,5 @@ struct Reservation{
 
         return r;
     }
-    
+
 };

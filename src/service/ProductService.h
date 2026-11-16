@@ -9,7 +9,7 @@
 
 struct ProductService {
 
-    explicit ProductService(Store& store, Clock& clock):store(store),clock(clock){}
+    explicit ProductService(Store& store, Clock& clock):store(store), clock(clock){}
 
     // 卖家创建商品草稿（REQ-004 / REQ-007）
     Result<long long> addProduct(long long accountId);
@@ -38,13 +38,13 @@ struct ProductService {
 
 
     // 下架商品功能（卖家只能下架自己的商品，管理员可下架任意商品，REQ-010）
-    Status removeFromShelf(long long operatorId,long long productId);
+    Status removeFromShelf(long long operatorId, long long productId);
 
     // 清理超过 30 天未保存的草稿（REQ-007），返回本次删除的草稿数
     int sweepTimeouts();
 
     // 只读查询，供 UI 展示（返回副本，调用方不持有 Store 内部引用）
-    
+
     std::vector<ReviewApplication> listReviews();
 
     std::vector<Commodity> listProducts();

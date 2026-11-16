@@ -19,7 +19,7 @@ struct Order{
 
     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
 
-    static Order create(long long orderId,Reservation res,Account buyer){
+    static Order create(long long orderId, Reservation res, Account buyer){
         Order o;
         o.id = orderId;
         o.reservationId = res.id;

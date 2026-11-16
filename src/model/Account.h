@@ -9,7 +9,7 @@ struct Account{
     std::string password;
     double balance;
 
-    static Account create(long long myId,Role myRole,std::string myName,std::string myPassword){
+    static Account create(long long myId, Role myRole, std::string myName, std::string myPassword){
         Account a;
         a.id = myId;
         a.role = myRole;
