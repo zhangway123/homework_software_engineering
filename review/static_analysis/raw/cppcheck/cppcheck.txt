@@ -1,0 +1,76 @@
+src\model\Reservation.h:8:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::id' has no initializer.
+src\model\Reservation.h:9:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::sellerId' has no initializer.
+src\model\Reservation.h:10:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::purchaserId' has no initializer.
+src\model\Reservation.h:11:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::commodityId' has no initializer.
+src\model\Reservation.h:13:12: warning: uninitMemberVarNoCtor: Member variable 'Reservation::commodityPrice' has no initializer.
+src\model\Reservation.h:14:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::amount' has no initializer.
+src\model\Reservation.h:19:23: warning: uninitMemberVarNoCtor: Member variable 'Reservation::status' has no initializer.
+src\model\Order.h:7:9: warning: uninitMemberVarNoCtor: Member variable 'Order::id' has no initializer.
+src\model\Order.h:8:9: warning: uninitMemberVarNoCtor: Member variable 'Order::reservationId' has no initializer.
+src\model\Order.h:9:9: warning: uninitMemberVarNoCtor: Member variable 'Order::buyerId' has no initializer.
+src\model\Order.h:10:9: warning: uninitMemberVarNoCtor: Member variable 'Order::sellerId' has no initializer.
+src\model\Order.h:11:9: warning: uninitMemberVarNoCtor: Member variable 'Order::commodityId' has no initializer.
+src\model\Order.h:13:12: warning: uninitMemberVarNoCtor: Member variable 'Order::commodityPrice' has no initializer.
+src\model\Order.h:14:9: warning: uninitMemberVarNoCtor: Member variable 'Order::amount' has no initializer.
+src\model\Order.h:16:12: warning: uninitMemberVarNoCtor: Member variable 'Order::totalPrice' has no initializer.
+src\model\Order.h:18:17: warning: uninitMemberVarNoCtor: Member variable 'Order::status' has no initializer.
+src\model\EscrowRecord.h:10:15: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::id' has no initializer.
+src\model\EscrowRecord.h:10:19: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::orderId' has no initializer.
+src\model\EscrowRecord.h:11:12: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::amount' has no initializer.
+src\model\EscrowRecord.h:12:18: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::status' has no initializer.
+src\model\ReturnRequest.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::id' has no initializer.
+src\model\ReturnRequest.h:12:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::orderId' has no initializer.
+src\model\ReturnRequest.h:13:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::buyerId' has no initializer.
+src\model\ReturnRequest.h:14:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::sellerId' has no initializer.
+src\model\ReturnRequest.h:20:18: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::status' has no initializer.
+src\model\Conversation.h:8:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::id' has no initializer.
+src\model\Conversation.h:9:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::productId' has no initializer.
+src\model\Conversation.h:10:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::buyerId' has no initializer.
+src\model\Conversation.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::sellerId' has no initializer.
+src\model\Message.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'Message::id' has no initializer.
+src\model\Message.h:12:15: warning: uninitMemberVarNoCtor: Member variable 'Message::conversationId' has no initializer.
+src\model\Message.h:13:15: warning: uninitMemberVarNoCtor: Member variable 'Message::senderId' has no initializer.
+src\model\Message.h:14:17: warning: uninitMemberVarNoCtor: Member variable 'Message::kind' has no initializer.
+src\model\Reservation.h:24:66: performance: passedByValue: Function parameter 'commodity' should be passed by const reference.
+src\model\Reservation.h:24:85: performance: passedByValue: Function parameter 'purchaser' should be passed by const reference.
+src\model\Order.h:25:56: performance: passedByValue: Function parameter 'res' should be passed by const reference.
+src\model\Order.h:25:69: performance: passedByValue: Function parameter 'buyer' should be passed by const reference.
+src\model\Message.h:20:45: performance: passedByValue: Function parameter 'myContent' should be passed by const reference.
+src\service\NotificationService.cpp:48:51: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\service\AuthService.cpp:58:57: performance: passedByValue: Function parameter 'name' should be passed by const reference.
+src\service\AuthService.cpp:58:75: performance: passedByValue: Function parameter 'password' should be passed by const reference.
+src\service\AuthService.cpp:75:68: performance: passedByValue: Function parameter 'password' should be passed by const reference.
+src\service\AuthService.cpp:98:58: performance: passedByValue: Function parameter 'name' should be passed by const reference.
+src\service\AuthService.cpp:98:76: performance: passedByValue: Function parameter 'password' should be passed by const reference.
+src\service\AuthService.cpp:118:80: performance: passedByValue: Function parameter 'password' should be passed by const reference.
+src\service\AuthService.cpp:14:35: style: useStlAlgorithm: Consider using std::count_if algorithm instead of a raw loop.
+src\service\AuthService.cpp:20:5: style: useStlAlgorithm: Consider using std::any_of algorithm instead of a raw loop.
+src\ui\WebUI.h:125:19: warning: uninitMemberVarNoCtor: Member variable 'RegisteredAccount::id' has no initializer.
+src\common\ThreadPool.h:66:43: style: variableScope: The scope of the variable 'dropped' can be reduced.
+src\common\Password.cpp:33:5: warning: uninitMemberVar: Member variable 'Sha256::buffer_' is not initialized in the constructor.
+src\common\Password.cpp:226:28: style: useStlAlgorithm: Consider using std::fill or std::generate algorithm instead of a raw loop.
+src\service\MessageService.cpp:219:19: style: constVariableReference: Variable 'c' can be declared as reference to const
+src\service\ReturnService.cpp:32:13: style: useStlAlgorithm: Consider using std::find_if algorithm instead of a raw loop.
+src\service\ReturnService.cpp:69:13: style: useStlAlgorithm: Consider using std::any_of algorithm instead of a raw loop.
+src\service\ReturnService.cpp:341:56: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\service\ProductService.cpp:352:14: style: constVariableReference: Variable 'account' can be declared as reference to const
+src\service\ProductService.cpp:466:20: style: constVariableReference: Variable 'product' can be declared as reference to const
+src\service\ProductService.cpp:529:52: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\service\ProductService.cpp:539:50: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\service\TradeService.cpp:40:13: style: useStlAlgorithm: Consider using std::find_if algorithm instead of a raw loop.
+src\service\TradeService.cpp:48:5: style: useStlAlgorithm: Consider using std::any_of algorithm instead of a raw loop.
+src\service\TradeService.cpp:539:19: style: useStlAlgorithm: Consider using std::accumulate algorithm instead of a raw loop.
+src\service\TradeService.cpp:584:54: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\service\TradeService.cpp:594:48: style: useStlAlgorithm: Consider using std::transform algorithm instead of a raw loop.
+src\ui\WebUI.cpp:1447:20: style: functionStatic: The member function 'WebUI::registrationPage' can be static.
+src\ui\WebUI.cpp:1894:20: style: functionStatic: The member function 'WebUI::helpPage' can be static.
+src\ui\WebUI.cpp:1966:20: style: functionStatic: The member function 'WebUI::productPage' can be static.
+src\ui\WebUI.cpp:2159:20: style: functionStatic: The member function 'WebUI::ordersPage' can be static.
+src\ui\WebUI.cpp:2448:20: style: functionStatic: The member function 'WebUI::sellerPage' can be static.
+src\ui\WebUI.cpp:2760:20: style: functionStatic: The member function 'WebUI::adminPage' can be static.
+src\ui\WebUI.cpp:3350:20: style: functionStatic: The member function 'WebUI::messagesPage' can be static.
+src\ui\WebUI.cpp:3509:20: style: functionStatic: The member function 'WebUI::accountPage' can be static.
+src\ui\WebUI.cpp:3146:20: style: functionStatic: The member function 'WebUI::opPage' can be static.
+src\ui\WebUI.cpp:1364:29: style: funcArgNamesDifferent: Function 'WebUI' argument 10 names different: declaration 'port' definition 'listenPort'.
+src\ui\WebUI.cpp:1181:25: style: shadowVariable: Local variable 'query' shadows outer variable
+nofile:0:0: information: checkersReport: Active checkers: 186/189 (use --checkers-report=<filename> to see details)

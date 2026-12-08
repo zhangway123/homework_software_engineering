@@ -170,8 +170,7 @@ Result<long long> MessageService::send(long long senderId, long long conversatio
         }
     }
     else if(kind == MessageKind::Image){
-        // TODO(REQ-006)：图片消息暂未开放，先整体拒绝，别把任意字符串当图片地址入库；
-        // 之后补上 looksLikeImageUrl 再放开。
+        // TODO(REQ-006)：图片消息暂未开放（D-017 本次不处理）。
         return Result<long long>::fail(Err::InvalidArg, "image message not supported yet");
     }
     else{
@@ -343,9 +342,23 @@ int MessageService::sweepTimeouts(){
         }
     }
 
-//   3) 可选：清理由此变空的会话（没有任何消息且 createdAt 超过 30 天），
-//    删除时同时 erase store.conversationIndex 中对应的 key，
-//    否则索引会指向已删除的会话。若本期不做，会话表会缓慢增长，可接受。
+//   3) 清理由此变空的会话（没有任何消息且 createdAt 超过 30 天），
+//      删除时同步清理 conversationIndex，避免索引指向已删除会话（D-025）。
+
+    for (auto it = store.conversations.begin(); it != store.conversations.end();) {
+        if (store.messageIdsByConversation.count(it->first) != 0) {
+            ++it;
+            continue;
+        }
+        if (now - it->second.createdAt <= kMessageRetention) {
+            ++it;
+            continue;
+        }
+        const Conversation& c = it->second;
+        store.conversationIndex.erase(
+            conversationKey(c.productId, c.buyerId, c.sellerId));
+        it = store.conversations.erase(it);
+    }
 
     return removed;
 

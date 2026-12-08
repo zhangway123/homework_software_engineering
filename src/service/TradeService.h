@@ -13,38 +13,45 @@ struct TradeService {
     // 买家预约商品：扣减余量并生成预约记录（REQ-001 / REQ-019）
     Result<long long> reserve(long long buyerId, long long productId, int amount = 1);
 
-    // 买家取消预约，恢复余量（REQ-012）
-    Result<long long> cancelReservation(long long buyerId, long long reservationId);
+    // 买家取消预约，恢复余量（REQ-012）；expectedVersion 用于乐观锁（REQ-019）
+    Result<long long> cancelReservation(long long buyerId, long long reservationId,
+                                        long long expectedVersion = -1);
 
     // 卖家确认预约，可同时调整价格（REQ-014）
     Result<long long> confirmReservation(
         long long sellerId,
         long long reservationId,
-        int changedPrice = -1
+        int changedPrice = -1,
+        long long expectedVersion = -1
     );
 
     // 买家付款，货款进入平台托管（REQ-014 / REQ-015）
-    Result<long long> buy(long long buyerId, long long reservationId);
+    Result<long long> buy(long long buyerId, long long reservationId,
+                          long long expectedVersion = -1);
 
     // 平台当前托管的货款总额（REQ-015）
     double escrowBalance();
 
-    // 只读查询，供 UI 展示（返回副本，按 id 升序）
+    // 只读查询，按账号可见性过滤（REQ-017）
+    std::vector<Reservation> listReservationsFor(long long accountId);
+    std::vector<Order> listOrdersFor(long long accountId);
+
+    // 内部/管理员全量视图
     std::vector<Reservation> listReservations();
     std::vector<Order> listOrders();
 
     // 卖家发货，订单进入已发货状态（REQ-015）
-    Status ship(long long sellerId, long long orderId);
+    Status ship(long long sellerId, long long orderId, long long expectedVersion = -1);
 
     // 买家确认收货，托管货款转给卖家（REQ-015）
-    Status confirmReceipt(long long buyerId, long long orderId);
+    Status confirmReceipt(long long buyerId, long long orderId,
+                          long long expectedVersion = -1);
 
-    // 扫描并处理全部超时：
-    //   预约 24 小时卖家未确认 -> 自动取消并释放余量（REQ-012）
-    //   确认后 2 小时买家未付款 -> 自动取消并释放余量（REQ-014）
-    //   付款后 7 天卖家未发货   -> 交易关闭、托管货款退还买家（REQ-015）
-    //   发货后 7 天买家未确认收货 -> 自动打款给卖家（REQ-015）
-    // 返回本次发生状态变更的记录数
+    // 商品下架/隐藏后，已产生交易由管理员裁决继续或终止（REQ-010）
+    Status adminResolveOrder(long long adminId, long long orderId,
+                             bool continueTrade, const std::string& note);
+
+    // 扫描并处理全部超时（REQ-012 / REQ-014 / REQ-015），并发送通知。
     int sweepTimeouts();
 
 private:

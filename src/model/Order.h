@@ -17,6 +17,9 @@ struct Order{
 
     OrderStatus status;
 
+    // 乐观锁版本号（REQ-019）
+    long long version = 0;
+
     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
 
     static Order create(long long orderId, Reservation res, Account buyer){

@@ -2,19 +2,27 @@
 
 #include "service/AuthService.h"
 #include "service/MessageService.h"
+#include "service/ModerationService.h"
+#include "service/NotificationService.h"
 #include "service/ProductService.h"
+#include "service/RatingService.h"
 #include "service/ReturnService.h"
 #include "service/SearchService.h"
 #include "service/TradeService.h"
+#include "model/ScoreConfig.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <random>
 #include <sstream>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -25,8 +33,47 @@
 
 namespace {
 
-constexpr int kBacklog = 8;
+// 100 并发压测时 accept 队列不能只有 8；Windows 上 SOMAXCONN 取系统上限
+constexpr int kBacklog = SOMAXCONN;
 constexpr size_t kMaxRequestBytes = 1024 * 1024;  // 1 MiB，防止测试时误发超大请求
+
+// ---------- 线程池参数 ----------
+// 线程数公式：N = 核数 × (1 + 平均I/O等待 / 平均计算)。
+// W/C 先在本地压测插桩得到稳定值，再替换这个常量（见方案文档）。
+constexpr double kWaitComputeRatio = 0.30;
+constexpr std::size_t kPoolMin = 8;    // 下限：吸收尚未发数据的空闲连接
+constexpr std::size_t kPoolMax = 32;   // 上限：防止线程爆炸与过度上下文切换
+constexpr std::size_t kMaxPending = 256;
+
+std::size_t resolveThreadCount(unsigned requested) {
+    if (requested > 0) return requested;
+    unsigned cores = std::thread::hardware_concurrency();
+    if (cores == 0) cores = 4;
+    const double n = static_cast<double>(cores) * (1.0 + kWaitComputeRatio);
+    const std::size_t threads = static_cast<std::size_t>(std::ceil(n));
+    return std::clamp<std::size_t>(threads, kPoolMin, kPoolMax);
+}
+
+// 连接句柄：谁最后持有谁负责关闭。任务被队列丢弃时也会析构 -> closesocket。
+struct ClientConnection {
+    explicit ClientConnection(SOCKET s) : socket(s) {}
+    ~ClientConnection() {
+        if (socket != INVALID_SOCKET) ::closesocket(socket);
+    }
+    SOCKET socket;
+};
+
+// 阻塞 recv/send 必须有超时，否则一个慢连接会长期占住一个 worker
+void configureClientSocket(SOCKET client) {
+    DWORD timeoutMs = 2000;
+    ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO,
+                 reinterpret_cast<const char*>(&timeoutMs), sizeof timeoutMs);
+    ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO,
+                 reinterpret_cast<const char*>(&timeoutMs), sizeof timeoutMs);
+    int one = 1;
+    ::setsockopt(client, IPPROTO_TCP, TCP_NODELAY,
+                 reinterpret_cast<const char*>(&one), sizeof one);
+}
 
 // ---------- 基础工具 ----------
 
@@ -106,6 +153,28 @@ bool parseSearchQuery(const std::string& target, SearchQuery& query) {
     query.keyword = get("keyword");
     query.category = get("category");
 
+    // 状态过滤（REQ-011）；soldout 是 Published + remaining==0 的虚拟状态
+    const std::string statusText = toLower(trim(get("status")));
+    query.hasStatus = false;
+    query.soldOutOnly = false;
+    if (!statusText.empty()) {
+        query.hasStatus = true;
+        if (statusText == "draft") query.status = ProductStatus::Draft;
+        else if (statusText == "pending" || statusText == "pendingreview")
+            query.status = ProductStatus::PendingReview;
+        else if (statusText == "published") query.status = ProductStatus::Published;
+        else if (statusText == "soldout" || statusText == "sold_out" ||
+                 statusText == "sold-out") {
+            query.status = ProductStatus::Published;
+            query.soldOutOnly = true;
+        }
+        else if (statusText == "offshelf" || statusText == "off_shelf")
+            query.status = ProductStatus::OffShelf;
+        else if (statusText == "hidden") query.status = ProductStatus::Hidden;
+        else if (statusText == "rejected") query.status = ProductStatus::Rejected;
+        else return false;
+    }
+
     const std::string minText = get("minPrice");
     const std::string maxText = get("maxPrice");
     if (minText.empty() && maxText.empty()) return true;
@@ -116,15 +185,6 @@ bool parseSearchQuery(const std::string& target, SearchQuery& query) {
     if (!minText.empty() && !parseNumber(minText, query.minPrice)) return false;
     if (!maxText.empty() && !parseNumber(maxText, query.maxPrice)) return false;
     return true;
-}
-
-// 按 UTF-8 码点计数，保证中文用户名也算 1 个字符
-size_t utf8Length(const std::string& s) {
-    size_t count = 0;
-    for (unsigned char c : s) {
-        if ((c & 0xC0) != 0x80) ++count;
-    }
-    return count;
 }
 
 std::string jsonEscape(const std::string& in) {
@@ -244,6 +304,56 @@ std::string okJson() { return "{\"ok\":true}"; }
 std::string errorJson(const std::string& msg, int code) {
     return "{\"ok\":false,\"code\":" + std::to_string(code) +
            ",\"msg\":\"" + jsonEscape(msg) + "\"}";
+}
+
+// 把业务错误码映射成 HTTP 状态码（REQ-017：未授权 401 / 越权 403）。
+int statusForJson(const std::string& json) {
+    const std::string key = "\"code\":";
+    const size_t pos = json.find(key);
+    if (pos == std::string::npos) return 200;
+
+    size_t i = pos + key.size();
+    bool negative = false;
+    if (i < json.size() && json[i] == '-') { negative = true; ++i; }
+    int value = 0;
+    bool any = false;
+    while (i < json.size() && std::isdigit(static_cast<unsigned char>(json[i]))) {
+        any = true;
+        value = value * 10 + (json[i] - '0');
+        ++i;
+    }
+    if (!any) return 200;
+    if (negative) return 400;  // -1：请求体字段缺失
+
+    switch (static_cast<Err>(value)) {
+        case Err::InvalidArg:           return 400;
+        case Err::Unauthorized:         return 401;
+        case Err::Forbidden:            return 403;
+        case Err::NotFound:             return 404;
+        case Err::InvalidState:
+        case Err::VersionConflict:
+        case Err::OutOfStock:
+        case Err::DuplicateReservation: return 409;
+        case Err::Locked:
+        case Err::LimitExceeded:        return 429;
+        case Err::Expired:              return 410;
+        case Err::InsufficientBalance:  return 402;
+        default:                        return 200;
+    }
+}
+
+const char* reasonForStatus(int status) {
+    switch (status) {
+        case 400: return "Bad Request";
+        case 401: return "Unauthorized";
+        case 402: return "Payment Required";
+        case 403: return "Forbidden";
+        case 404: return "Not Found";
+        case 409: return "Conflict";
+        case 410: return "Gone";
+        case 429: return "Too Many Requests";
+        default:  return "OK";
+    }
 }
 
 // ---------- HTTP 收发 ----------
@@ -641,7 +751,8 @@ const std::string& appJs() {
 const ERROR_NAMES = {
   0: 'Ok', 1: 'InvalidArg', 2: 'Unauthorized', 3: 'Forbidden',
   4: 'NotFound', 5: 'InvalidState', 6: 'VersionConflict', 7: 'OutOfStock',
-  8: 'DuplicateReservation', 9: 'Locked', 10: 'LimitExceeded', 11: 'Expired'
+  8: 'DuplicateReservation', 9: 'Locked', 10: 'LimitExceeded', 11: 'Expired',
+  12: 'InsufficientBalance'
 };
 const ROLE_BITS = { all: 7, shop: 3, buyer: 1, seller: 2, admin: 4 };
 
@@ -836,8 +947,10 @@ function emojiFor(category) {
   return '📦';
 }
 
-function openOp(op, id) {
-  location.href = '/op?op=' + encodeURIComponent(op) + '&id=' + encodeURIComponent(id || 0);
+function openOp(op, id, version) {
+  let url = '/op?op=' + encodeURIComponent(op) + '&id=' + encodeURIComponent(id || 0);
+  if (version !== undefined && version !== null) url += '&v=' + encodeURIComponent(version);
+  location.href = url;
 }
 
 function makeCard(opts) {
@@ -961,6 +1074,7 @@ std::string headerHtml(const std::string& active) {
            link("seller", "/seller", "卖家中心", "seller") +
            link("admin", "/admin", "管理后台", "admin") +
            link("account", "/account", "测试准备", "all") +
+           link("help", "/help", "帮助", "all") +
            "</nav>"
            "<div class=\"header-actions\">"
            "<div class=\"user-menu\"><span class=\"avatar\">二</span>"
@@ -1018,6 +1132,9 @@ void serveOne(WebUI& ui, SOCKET client) {
         response = httpResponse(200, "OK", "text/html; charset=utf-8", ui.accountPage());
     } else if (request.method == "GET" && path == "/op") {
         response = httpResponse(200, "OK", "text/html; charset=utf-8", ui.opPage());
+    } else if (request.method == "GET" && path == "/help") {
+        // 静态帮助页：不读 Cookie、不调 Service，未登录也能看
+        response = httpResponse(200, "OK", "text/html; charset=utf-8", ui.helpPage());
     } else if (request.method == "GET" && path == "/assets/app.css") {
         response = httpResponse(200, "OK", "text/css; charset=utf-8", appCss());
     } else if (request.method == "GET" && path == "/assets/app.js") {
@@ -1025,24 +1142,47 @@ void serveOne(WebUI& ui, SOCKET client) {
     } else if (request.method == "GET" && path == "/api/me") {
         response = httpResponse(200, "OK", jsonType, ui.meJson(request.cookie));
     } else if (request.method == "GET" && path == "/api/users") {
-        response = httpResponse(200, "OK", jsonType, ui.registeredUsersJson());
+        response = httpResponse(200, "OK", jsonType, ui.registeredUsersJson(accountId));
     } else if (request.method == "GET" && path == "/api/products") {
-        response = httpResponse(200, "OK", jsonType, ui.productsJson());
+        response = httpResponse(200, "OK", jsonType, ui.productsJson(accountId));
     } else if (request.method == "GET" && path == "/api/reviews") {
-        response = httpResponse(200, "OK", jsonType, ui.reviewsJson());
+        response = httpResponse(200, "OK", jsonType, ui.reviewsJson(accountId));
     } else if (request.method == "GET" && path == "/api/reservations") {
-        response = httpResponse(200, "OK", jsonType, ui.reservationsJson());
+        response = httpResponse(200, "OK", jsonType, ui.reservationsJson(accountId));
     } else if (request.method == "GET" && path == "/api/orders") {
-        response = httpResponse(200, "OK", jsonType, ui.ordersJson());
+        response = httpResponse(200, "OK", jsonType, ui.ordersJson(accountId));
     } else if (request.method == "GET" && path == "/api/returns") {
-        response = httpResponse(200, "OK", jsonType, ui.returnsJson());
+        response = httpResponse(200, "OK", jsonType, ui.returnsJson(accountId));
     } else if (request.method == "GET" && path == "/api/escrow") {
-        response = httpResponse(200, "OK", jsonType, ui.escrowJson());
+        response = httpResponse(200, "OK", jsonType, ui.escrowJson(accountId));
+    } else if (request.method == "GET" && path == "/api/notifications") {
+        response = httpResponse(200, "OK", jsonType, ui.notificationsJson(accountId));
+    } else if (request.method == "GET" && path == "/api/audit") {
+        response = httpResponse(200, "OK", jsonType, ui.auditJson(accountId));
+    } else if (request.method == "GET" && path == "/api/tickets") {
+        response = httpResponse(200, "OK", jsonType, ui.ticketsJson(accountId));
+    } else if (request.method == "GET" && path == "/api/score-config") {
+        response = httpResponse(200, "OK", jsonType, ui.scoreConfigJson());
+    } else if (request.method == "GET" && path == "/api/moderation/conversation") {
+        const auto params = parseQuery(request.target);
+        const auto it = params.find("ticketId");
+        double ticketId = 0;
+        const bool valid = it != params.end() && parseNumber(it->second, ticketId);
+        const std::string json = valid
+            ? ui.moderationConversationJson(static_cast<long long>(ticketId), accountId)
+            : errorJson("missing ticketId", static_cast<int>(Err::InvalidArg));
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
     } else if (request.method == "GET" && path == "/api/search") {
-        SearchQuery query;
-        const std::string json = parseSearchQuery(request.target, query)
-            ? ui.searchJson(query)
-            : errorJson("invalid price range", static_cast<int>(Err::InvalidArg));
+        std::string json;
+        if (accountId == 0) {
+            json = errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+        } else {
+            SearchQuery query;
+            json = parseSearchQuery(request.target, query)
+                ? ui.searchJson(query, accountId)
+                : errorJson("invalid price range", static_cast<int>(Err::InvalidArg));
+        }
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "GET" && path == "/api/conversations") {
@@ -1080,7 +1220,7 @@ void serveOne(WebUI& ui, SOCKET client) {
         response = httpResponse(200, "OK", jsonType, reply.json, reply.setCookie);
         logExtra = "  " + reply.json;
     } else if (request.method == "POST" && path == "/api/dev/account") {
-        std::string json = ui.handleCreateAccount(request.body);
+        std::string json = ui.handleCreateAccount(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/account/recharge") {
@@ -1099,12 +1239,24 @@ void serveOne(WebUI& ui, SOCKET client) {
         std::string json = ui.handleSubmitReview(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/products/modify") {
+        std::string json = ui.handleSubmitModification(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/review") {
         std::string json = ui.handleReview(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/products/remove") {
         std::string json = ui.handleRemoveFromShelf(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/products/hide") {
+        std::string json = ui.handleHideProduct(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/products/restore") {
+        std::string json = ui.handleRestoreProduct(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/reservations") {
@@ -1131,6 +1283,10 @@ void serveOne(WebUI& ui, SOCKET client) {
         std::string json = ui.handleConfirmReceipt(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/admin/orders/resolve") {
+        std::string json = ui.handleResolveOrder(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/returns") {
         std::string json = ui.handleReturnApply(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
@@ -1143,13 +1299,52 @@ void serveOne(WebUI& ui, SOCKET client) {
         std::string json = ui.handleReturnDelivered(request.body, accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/returns/arrival") {
+        std::string json = ui.handleReturnArrival(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/returns/received") {
         std::string json = ui.handleReturnReceived(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/ratings") {
+        std::string json = ui.handleRate(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/views") {
+        std::string json = ui.handleView(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/score-config") {
+        std::string json = ui.handleSetScoreConfig(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/tickets") {
+        std::string json = ui.handleCreateTicket(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/tickets/close") {
+        std::string json = ui.handleCloseTicket(request.body, accountId);
+        response = httpResponse(200, "OK", jsonType, json);
+        logExtra = "  " + json;
+    } else if (request.method == "POST" && path == "/api/notifications/read") {
+        std::string json = ui.handleMarkNotificationsRead(accountId);
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else {
         response = httpResponse(404, "Not Found", jsonType,
                                 "{\"ok\":false,\"msg\":\"not found\"}");
+    }
+
+    // 按 JSON 业务错误码修正 HTTP 状态（401/403/404/409/...）
+    if (response.rfind("HTTP/1.1 200 OK", 0) == 0) {
+        const size_t bodyPos = response.find("\r\n\r\n");
+        if (bodyPos != std::string::npos) {
+            const std::string body = response.substr(bodyPos + 4);
+            const int status = statusForJson(body);
+            if (status != 200)
+                response = httpResponse(status, reasonForStatus(status), jsonType, body);
+        }
     }
 
     std::cout << "[web] " << request.method << " " << path << logExtra << "\n";
@@ -1162,14 +1357,27 @@ void serveOne(WebUI& ui, SOCKET client) {
 
 WebUI::WebUI(AuthService& authService, ProductService& productService,
              TradeService& tradeService, ReturnService& returnService,
-             SearchService& searchService, MessageService& messageService,
-             unsigned short listenPort)
+             SearchService& searchService, RatingService& ratingService,
+             ModerationService& moderationService,
+             NotificationService& notificationService,
+             MessageService& messageService,
+             unsigned short listenPort, unsigned threadCount)
     : auth(authService), products(productService), trades(tradeService),
-      returns(returnService), search(searchService), messages(messageService),
-      port(listenPort) {}
+      returns(returnService), search(searchService), ratings(ratingService),
+      moderation(moderationService), notifications(notificationService),
+      messages(messageService),
+      port(listenPort),
+      demoMode_(std::getenv("OI_DEMO") != nullptr),
+      secureCookie_(std::getenv("OI_HTTPS") != nullptr),
+      pool(resolveThreadCount(threadCount), kMaxPending) {}
+
+WebUI::~WebUI() {
+    pool.stop();  // 幂等；先 join worker，避免它们访问已析构的 Store / UI 成员
+}
 
 void WebUI::run() {
-    std::cout << std::unitbuf;  // 日志立即刷新，方便边测边看
+    // 不开 std::unitbuf：每次 << 都 flush 会在多线程下既撕日志又拖慢压测。
+    // 控制台本身按行刷新；重定向到文件时按块刷新，够用。
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
         std::cerr << "[web] WSAStartup failed\n";
@@ -1208,13 +1416,31 @@ void WebUI::run() {
     }
 
     std::cout << "[web] registration test page: http://127.0.0.1:" << port << "/\n";
+    std::cout << "[web] thread pool: logical_cores=" << std::thread::hardware_concurrency()
+              << " w/c=" << kWaitComputeRatio
+              << " threads=" << pool.size()
+              << " queue_max=" << kMaxPending << "\n";
     std::cout << "[web] press Ctrl+C to stop\n";
 
+    // 主线程只负责 accept + 入队；每个连接由一个 worker 同步处理。
+    // 连接对象用 shared_ptr 管理：submit 失败或进程停止时，析构即 closesocket。
     for (;;) {
         SOCKET client = ::accept(listener, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
-        serveOne(*this, client);
-        closesocket(client);
+
+        configureClientSocket(client);
+        auto conn = std::make_shared<ClientConnection>(client);
+        const bool queued = pool.submit([this, conn] {
+            serveOne(*this, conn->socket);
+        });
+        if (!queued) {
+            // 队列满：回 503 后让 conn 析构关闭连接
+            static const char kBusy[] =
+                "HTTP/1.1 503 Service Unavailable\r\n"
+                "Content-Length: 0\r\n"
+                "Connection: close\r\n\r\n";
+            ::send(client, kBusy, sizeof(kBusy) - 1, 0);
+        }
     }
 }
 
@@ -1331,6 +1557,9 @@ svg{display:block}
 .login-note{display:flex;gap:10px;margin-top:18px;padding:13px 14px;border:1px solid #dbeae5;
   border-radius:11px;background:#f4faf8;color:var(--ink-2);font-size:12.5px;line-height:1.65}
 .login-note b{font-weight:700}
+.help-entry{margin:12px 0 0;text-align:right;font-size:12.5px}
+.help-entry a{color:var(--primary-dark);font-weight:600;text-decoration:none}
+.help-entry a:hover{text-decoration:underline}
 
 .users-block{margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
 .users-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;
@@ -1419,10 +1648,6 @@ svg{display:block}
             <input id="confirm" type="password" placeholder="再输入一次" required>
           </div>
         </div>
-        <label class="check">
-          <input type="checkbox" id="skipValidation">
-          <span>跳过格式校验（仅用于测试 Service 行为）</span>
-        </label>
         <button class="btn btn-primary btn-block" type="submit" id="submitBtn">创建账号</button>
         <p id="registerResult" class="result" hidden></p>
       </form>
@@ -1458,6 +1683,8 @@ svg{display:block}
         <span><b>账号只保存在内存里</b>，关闭程序即清空；管理员账号由平台预置，不参与买卖。</span>
       </div>
 
+      <p class="help-entry"><a href="/help">第一次使用？查看使用帮助 →</a></p>
+
       <div class="users-block">
         <div class="users-head">
           <span>本次会话已注册</span>
@@ -1473,7 +1700,8 @@ svg{display:block}
 const ERROR_NAMES = {
   0: 'Ok', 1: 'InvalidArg', 2: 'Unauthorized', 3: 'Forbidden',
   4: 'NotFound', 5: 'InvalidState', 6: 'VersionConflict', 7: 'OutOfStock',
-  8: 'DuplicateReservation', 9: 'Locked', 10: 'LimitExceeded', 11: 'Expired'
+  8: 'DuplicateReservation', 9: 'Locked', 10: 'LimitExceeded', 11: 'Expired',
+  12: 'InsufficientBalance'
 };
 
 const registerForm = document.getElementById('registerForm');
@@ -1594,21 +1822,19 @@ registerForm.addEventListener('submit', async (event) => {
   const username = document.getElementById('username').value.trim();
   const password = document.getElementById('password').value;
   const confirm = document.getElementById('confirm').value;
-  const skipValidation = document.getElementById('skipValidation').checked;
 
   if (!username || !password) { show(resultEl, 'bad', '请填写用户名和密码'); return; }
 
-  if (!skipValidation) {
-    const problem = validate(username, password, confirm);
-    if (problem) { show(resultEl, 'bad', '✗ ' + problem); return; }
-  }
+  // 前端只做即时提示；服务端 AuthService 会再次强制校验（D-004）
+  const problem = validate(username, password, confirm);
+  if (problem) { show(resultEl, 'bad', '✗ ' + problem); return; }
 
   submitBtn.disabled = true;
   try {
     const response = await fetch('/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, skipValidation })
+      body: JSON.stringify({ username, password })
     });
     const data = await response.json();
     if (data.ok) {
@@ -1665,6 +1891,78 @@ refreshMe();
 </html>)HTML";
 }
 
+std::string WebUI::helpPage() const {
+    return R"HTML(<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使用帮助 · 流转二手</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  .help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:16px}
+  .help-card + .help-card{margin-top:16px}
+  .help-steps,.help-tips{margin:10px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:8px;
+    font-size:13.5px;line-height:1.7;color:var(--ink-2,#3d4a47)}
+  .help-steps b{color:var(--primary-dark,#0c5247)}
+  .help-actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header class="site-header"><div class="header-inner">
+  <a class="logo" href="/"><span class="logo-mark">↻</span><span>流转二手</span></a>
+  <nav class="nav"><a class="nav-link active" href="/help">帮助</a></nav>
+  <div class="header-actions">
+    <a class="btn btn-outline btn-sm" href="/">登录 / 注册</a>
+    <a class="btn btn-primary btn-sm" href="/products">逛逛商品</a>
+  </div>
+</div></header>
+
+<main class="page">
+  <nav class="crumb"><span>首页</span><span class="sep">/</span><span class="current">使用帮助</span></nav>
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">三分钟上手</h1>
+      <p class="hint">预约制的校园二手交易平台：先预约，卖家确认后付款，货款由平台托管，确认收货后才打给卖家。</p>
+    </div>
+  </div>
+
+  <section class="help-grid">
+    <div class="card"><h2>买家</h2><p class="hint">浏览或搜索商品 → 预约 → 等卖家确认 → 付款 → 收货。</p></div>
+    <div class="card"><h2>卖家</h2><p class="hint">发布商品 → 管理员审核通过后上架 → 确认预约 → 发货。</p></div>
+    <div class="card"><h2>管理员</h2><p class="hint">审核新发布的商品和退货申请，不参与买卖。</p></div>
+  </section>
+
+  <section class="card help-card">
+    <h2>一次完整的交易</h2>
+    <ol class="help-steps">
+      <li><b>预约</b>：买家下单后库存立即锁定，卖家 24 小时内确认（可调整价格）。</li>
+      <li><b>付款</b>：卖家确认后 2 小时内付款，货款进入平台托管。</li>
+      <li><b>发货</b>：卖家 7 天内发货。</li>
+      <li><b>收货</b>：买家确认收货，货款打给卖家；7 天未确认则自动打款。</li>
+    </ol>
+    <p class="hint" style="margin-top:10px">任一环节超时，系统会自动取消或流转，库存同步返还。</p>
+  </section>
+
+  <section class="card help-card">
+    <h2>小贴士</h2>
+    <ul class="help-tips">
+      <li>账号只保存在内存里，重启程序会清空；管理员账号由系统预置，不能自助注册。</li>
+      <li>一个账号可以同时是买家和卖家。</li>
+      <li>有问题先通过「消息」联系对方；退货在「我的订单」里发起。</li>
+      <li>页面上的库存可能过期，以提交时服务端返回的结果为准。</li>
+    </ul>
+  </section>
+
+  <div class="help-actions">
+    <a class="btn btn-primary" href="/">去登录 / 注册</a>
+    <a class="btn btn-outline" href="/products">先逛逛商品</a>
+  </div>
+</main>
+</body>
+</html>)HTML";
+}
+
 std::string WebUI::productPage() const {
     return pageHtml("商品", "products", R"BODY(
   <nav class="crumb"><span>首页</span><span class="sep">/</span><span class="current">商品浏览</span></nav>
@@ -1672,13 +1970,19 @@ std::string WebUI::productPage() const {
     <div class="search-head">
       <div>
         <h1 class="page-title">发现值得流转的好物</h1>
-        <p class="search-meta">综合排序权重：<b>匹配度 80%</b> · <b>近 30 天销量 20%</b>
-          · 售罄商品仍可被搜索到</p>
+        <p class="search-meta">综合排序权重：<b>匹配度 50%</b> · <b>近期评价 20%</b>
+          · <b>浏览量 10%</b> · <b>近 30 天销量 20%</b> · 售罄商品仍可被搜索到</p>
       </div>
     </div>
     <form id="searchForm" class="search-form">
       <label class="field-inline grow">关键词<input id="searchKeyword" placeholder="标题 / 描述，可空"></label>
       <label class="field-inline narrow">分类<input id="searchCategory" placeholder="精确匹配"></label>
+      <label class="field-inline narrow">状态
+        <select id="searchStatus">
+          <option value="published">已发布</option>
+          <option value="soldout">售罄</option>
+        </select>
+      </label>
       <label class="field-inline narrow">最低价<input id="searchMinPrice" type="number" step="0.01" min="0" placeholder="可空"></label>
       <label class="field-inline narrow">最高价<input id="searchMaxPrice" type="number" step="0.01" min="0" placeholder="可空"></label>
       <button class="btn btn-primary" type="submit">搜索</button>
@@ -1692,6 +1996,10 @@ let me = null;
 (async function init() {
   me = await bootNav();
   if (!me) return;
+  if (!(me.role & 1) && !(me.role & 4)) {
+    location.href = (me.role & 2) ? '/seller' : '/account';
+    return;
+  }
   el('searchForm').addEventListener('submit', (event) => { event.preventDefault(); search(); });
   await search();
 })();
@@ -1700,10 +2008,12 @@ async function search() {
   const params = new URLSearchParams();
   const keyword = val('searchKeyword').trim();
   const category = val('searchCategory').trim();
+  const status = val('searchStatus');
   const minPrice = val('searchMinPrice').trim();
   const maxPrice = val('searchMaxPrice').trim();
   if (keyword) params.set('keyword', keyword);
   if (category) params.set('category', category);
+  if (status) params.set('status', status);
   if (minPrice) params.set('minPrice', minPrice);
   if (maxPrice) params.set('maxPrice', maxPrice);
   try {
@@ -1771,7 +2081,8 @@ function renderCards(items) {
     const meta = document.createElement('div');
     meta.className = 'product-meta';
     meta.textContent = '匹配 ' + Number(it.matchScore).toFixed(0)
-      + ' · 近 30 天销量 ' + it.sales30d + ' 件';
+      + ' · 评价 ' + (it.ratingCount ? Number(it.ratingAvg).toFixed(1) + '★' : '—')
+      + ' · 浏览 ' + it.views30d + ' · 销量 ' + it.sales30d;
 
     const foot = document.createElement('div');
     foot.className = 'product-foot';
@@ -1796,6 +2107,13 @@ function renderCards(items) {
       reserve.disabled = it.soldOut;
       reserve.addEventListener('click', () => reserveProduct(it.productId));
       actions.appendChild(reserve);
+
+      const report = document.createElement('button');
+      report.type = 'button';
+      report.className = 'btn btn-ghost btn-sm';
+      report.textContent = '举报';
+      report.addEventListener('click', () => reportProduct(it.productId));
+      actions.appendChild(report);
     }
     foot.append(score, actions);
 
@@ -1805,19 +2123,35 @@ function renderCards(items) {
   });
 }
 
+async function recordView(productId) {
+  // 浏览量来源：详情页/操作触达时记录，服务端 24 小时内去重（REQ-011）
+  try { await post('/api/views', { productId: Number(productId) }); } catch (error) { /* ignore */ }
+}
+
 async function reserveProduct(productId) {
+  await recordView(productId);
   const data = await post('/api/reservations', { productId: productId, amount: 1 });
   show('pageResult', data.ok ? 'good' : 'bad',
        data.ok ? '✓ 预约成功 #' + data.reservationId + '，可在「我的订单」付款' : describe(data));
 }
 
 async function openChat(productId) {
+  await recordView(productId);
   const data = await post('/api/conversations', { productId: productId });
   if (data.ok) {
     location.href = '/messages?cid=' + data.conversationId;
   } else {
     show('pageResult', 'bad', describe(data));
   }
+}
+
+async function reportProduct(productId) {
+  await recordView(productId);
+  const reason = window.prompt('请填写举报/投诉理由（管理员将凭工单查看该商品下的买卖双方会话）：');
+  if (!reason) return;
+  const data = await post('/api/tickets', { productId: Number(productId), reason: reason });
+  show('pageResult', data.ok ? 'good' : 'bad',
+       data.ok ? '✓ 已提交工单 #' + data.ticketId : describe(data));
 }
 )JS");
 }
@@ -1858,12 +2192,13 @@ const ORDER_STATUS = [
 const RETURN_STATUS = [
   { text: '待审核', kind: 'status-warn' },
   { text: '已通过 · 待寄回', kind: 'status-info' },
-  { text: '已寄回 · 待卖家确认', kind: 'status-ship' },
-  { text: '已寄回 · 待卖家确认', kind: 'status-ship' },
+  { text: '已寄回 · 待管理员确认', kind: 'status-ship' },
+  { text: '已寄回 · 待管理员确认送达', kind: 'status-ship' },
   { text: '已收到 · 退款中', kind: 'status-done' },
   { text: '已退款', kind: 'status-done' },
   { text: '已驳回', kind: 'status-bad' },
-  { text: '已关闭', kind: 'status-bad' }
+  { text: '已关闭', kind: 'status-bad' },
+  { text: '已确认送达 · 待卖家收货', kind: 'status-ship' }
 ];
 
 let me = null;
@@ -1874,6 +2209,7 @@ let filter = 'all';
 (async function init() {
   me = await bootNav();
   if (!me) return;
+  if (!(me.role & 1)) { location.href = '/products'; return; }  // 仅买家可看“我的订单”
   el('refreshBtn').addEventListener('click', refresh);
   document.querySelectorAll('.order-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -1944,12 +2280,12 @@ function reservationCard(r) {
   if (r.status === 0) {
     actions.push({ text: '取消预约', kind: 'btn-outline', run: () => {
       if (!window.confirm('确定取消该预约？库存将释放。')) return;
-      doAction('/api/reservations/cancel', { reservationId: r.id }, '✓ 预约已取消', refresh);
+      doAction('/api/reservations/cancel', { reservationId: r.id, version: r.version }, '✓ 预约已取消', refresh);
     } });
   }
   if (r.status === 1) {
     actions.push({ text: '立即付款', kind: 'btn-primary', run: () => {
-      doAction('/api/reservations/buy', { reservationId: r.id }, '✓ 付款成功，货款已进入托管', refresh);
+      doAction('/api/reservations/buy', { reservationId: r.id, version: r.version }, '✓ 付款成功，货款已进入托管', refresh);
     } });
   }
   if (r.status === 0 || r.status === 1) {
@@ -1991,12 +2327,15 @@ function orderCard(o) {
   const actions = [];
   if (o.status === 2) {
     actions.push({ text: '确认收货', kind: 'btn-primary', run: () => {
-      doAction('/api/orders/receipt', { orderId: o.id }, '✓ 已确认收货，货款已转给卖家', refresh);
+      doAction('/api/orders/receipt', { orderId: o.id, version: o.version }, '✓ 已确认收货，货款已转给卖家', refresh);
     } });
   }
   if (o.status === 2 || o.status === 3) {
     actions.push({ text: '申请退货', kind: 'btn-outline', run: () => openOp('return', o.id) });
     actions.push({ text: '联系卖家', kind: 'btn-ghost', run: () => openChat(o.commodityId) });
+  }
+  if (o.status === 3) {
+    actions.push({ text: '评价', kind: 'btn-ghost', run: () => rateOrder(o.id) });
   }
   // 待付款用 payDeadline；待发货 / 待收货各 7 天；完成后 7 天退货窗口
   const deadline = o.status === 0 ? (Number(o.payDeadline) || 0)
@@ -2045,12 +2384,13 @@ function returnCard(r) {
   const hints = [
     '等待管理员审核',
     '请在 {time} 内寄回并填写快递单号，超时视为交易达成',
-    '等待卖家确认收到退货',
-    '等待卖家确认收到退货',
+    '买家已寄出，等待管理员确认送达',
+    '已寄出，等待管理员确认送达',
     '卖家已确认，退款处理中',
     '货款已退回您的余额',
     '管理员驳回了退货申请，交易维持',
-    '退货流程已关闭，交易维持'
+    '退货流程已关闭，交易维持',
+    '管理员已确认送达，等待卖家确认收货'
   ];
   return makeCard({
     head: ['退货单号 RET-' + String(r.id).padStart(4, '0'), '订单 #' + r.orderId],
@@ -2076,11 +2416,25 @@ function returnCard(r) {
 async function doAction(path, payload, okText, after) {
   const data = await post(path, payload);
   show('pageResult', data.ok ? 'good' : 'bad', data.ok ? okText : describe(data));
+  if (!data.ok && data.code === 6) {
+    // 旧页面版本冲突：1 秒内提示并刷新到最新数据（REQ-019）
+    show('pageResult', 'bad', '页面已过期，1 秒后自动刷新…');
+    setTimeout(() => location.reload(), 1000);
+    return data;
+  }
   if (data.ok) {
     await refresh();
     await refreshMe();
   }
   return data;
+}
+
+async function rateOrder(orderId) {
+  const score = Number(window.prompt('评分（1~5 星）：', '5'));
+  if (!score || score < 1 || score > 5) return;
+  const content = window.prompt('评价内容（可空）：', '') || '';
+  const data = await post('/api/ratings', { orderId: Number(orderId), score: score, content: content });
+  show('pageResult', data.ok ? 'good' : 'bad', data.ok ? '✓ 评价已提交' : describe(data));
 }
 
 async function openChat(productId) {
@@ -2115,7 +2469,8 @@ const PRODUCT_STATUS = [
   { text: '审核中', kind: 'status-warn' },
   { text: '已发布', kind: 'status-ship' },
   { text: '已下架', kind: 'status-bad' },
-  { text: '已隐藏', kind: 'status-bad' }
+  { text: '已隐藏', kind: 'status-bad' },
+  { text: '审核驳回', kind: 'status-bad' }
 ];
 const RES_STATUS = [
   { text: '待确认', kind: 'status-warn' },
@@ -2135,11 +2490,12 @@ const RETURN_STATUS = [
   { text: '待审核', kind: 'status-warn' },
   { text: '待买家寄回', kind: 'status-info' },
   { text: '买家已寄回', kind: 'status-ship' },
-  { text: '已寄回 · 待确认', kind: 'status-ship' },
+  { text: '买家已寄回 · 待管理员确认', kind: 'status-ship' },
   { text: '已确认 · 退款中', kind: 'status-done' },
   { text: '已退款', kind: 'status-done' },
   { text: '已驳回', kind: 'status-bad' },
-  { text: '已关闭', kind: 'status-bad' }
+  { text: '已关闭', kind: 'status-bad' },
+  { text: '已确认送达 · 待卖家收货', kind: 'status-ship' }
 ];
 
 let me = null;
@@ -2150,6 +2506,7 @@ let filter = 'product';
 (async function init() {
   me = await bootNav();
   if (!me) return;
+  if (!(me.role & 2)) { location.href = '/products'; return; }  // 仅卖家可进卖家中心
   el('newProductBtn').addEventListener('click', () => openOp('newProduct', 0));
   document.querySelectorAll('.order-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -2208,16 +2565,22 @@ function render() {
 function productCard(p) {
   const status = PRODUCT_STATUS[p.status] || { text: '未知', kind: 'status-done' };
   const actions = [];
-  if (p.status === 0 || p.status === 3) {
+  if (p.status === 0 || p.status === 3 || p.status === 5) {
     actions.push({ text: '编辑资料', kind: 'btn-outline', run: () => openOp('editProduct', p.id) });
     actions.push({ text: '提交审核', kind: 'btn-primary', run: () => {
-      doAction('/api/products/submit', { productId: p.id }, '✓ 已提交审核', refresh);
+      doAction('/api/products/submit', { productId: p.id, version: p.version }, '✓ 已提交审核', refresh);
+    } });
+  }
+  if (p.status === 3) {
+    actions.push({ text: '恢复草稿', kind: 'btn-ghost', run: () => {
+      doAction('/api/products/restore', { productId: p.id }, '✓ 已恢复为草稿', refresh);
     } });
   }
   if (p.status === 2) {
+    actions.push({ text: '修改并重新审核', kind: 'btn-outline', run: () => openOp('editPublished', p.id) });
     actions.push({ text: '下架商品', kind: 'btn-outline', run: () => {
       if (!window.confirm('确定下架该商品？进行中的预约会被终止。')) return;
-      doAction('/api/products/remove', { productId: p.id }, '✓ 商品已下架', refresh);
+      doAction('/api/products/remove', { productId: p.id, version: p.version }, '✓ 商品已下架', refresh);
     } });
   }
   const hints = [
@@ -2225,8 +2588,16 @@ function productCard(p) {
     '审核中，暂不可编辑或预约',
     '已发布，买家可搜索与预约',
     '已下架，买家不可见，可重新编辑后提交审核',
-    '已被管理员隐藏'
+    '已被管理员隐藏',
+    '审核被驳回，请根据理由修改后再次提交'
   ];
+  const info = [
+    { text: '分类：' + (p.category || '—') + ' · 余量 ' + p.remaining + ' 件' },
+    { text: p.description || '暂无描述' }
+  ];
+  if (p.status === 5 && p.rejectReason) {
+    info.push({ text: '驳回理由：' + p.rejectReason, bold: true });
+  }
   return makeCard({
     head: ['商品编号 PRD-' + String(p.id).padStart(4, '0')],
     status: status.text,
@@ -2234,10 +2605,7 @@ function productCard(p) {
     title: p.title || '(未命名草稿)',
     emoji: emojiFor(p.category),
     grad: gradFor(p.id),
-    info: [
-      { text: '分类：' + (p.category || '—') + ' · 余量 ' + p.remaining + ' 件' },
-      { text: p.description || '暂无描述' }
-    ],
+    info: info,
     amountLabel: '售价',
     amount: p.price,
     amountNote: '余量 ' + p.remaining + ' 件',
@@ -2251,7 +2619,7 @@ function reservationCard(r) {
   const status = RES_STATUS[r.status] || { text: '未知', kind: 'status-done' };
   const actions = [];
   if (r.status === 0) {
-    actions.push({ text: '确认预约', kind: 'btn-primary', run: () => openOp('confirmReservation', r.id) });
+    actions.push({ text: '确认预约', kind: 'btn-primary', run: () => openOp('confirmReservation', r.id, r.version) });
   }
   // 待确认：买家预约后 24 小时内要确认；已确认：买家需在 2 小时内付款
   const deadline = r.status === 0 ? deadlineAfter(r.createdAt, 24 * HOUR_MS)
@@ -2289,7 +2657,7 @@ function orderCard(o) {
   const actions = [];
   if (o.status === 1) {
     actions.push({ text: '发货', kind: 'btn-primary', run: () => {
-      doAction('/api/orders/ship', { orderId: o.id }, '✓ 已发货', refresh);
+      doAction('/api/orders/ship', { orderId: o.id, version: o.version }, '✓ 已发货', refresh);
     } });
   }
   // 待付款用 payDeadline；付款后 7 天内发货；发货后 7 天收货窗口；完成后 7 天退货窗口
@@ -2331,7 +2699,7 @@ function returnCard(r) {
   const product = products[order.commodityId] || {};
   const status = RETURN_STATUS[r.status] || { text: '未知', kind: 'status-done' };
   const actions = [];
-  if (r.status === 3) {
+  if (r.status === 8) {
     actions.push({ text: '确认收到退货', kind: 'btn-primary', run: () => {
       if (!window.confirm('确认已收到买家退回的商品？货款将从您的余额扣回并退给买家。')) return;
       doAction('/api/returns/received', { returnId: r.id }, '✓ 已确认收到退货，退款完成', refresh);
@@ -2342,12 +2710,13 @@ function returnCard(r) {
   const hints = [
     '等待管理员审核',
     '已通过，等待买家在 {time} 内寄回',
-    '买家已寄出，等待送达',
-    '买家已寄回，确认收到后系统退款给买家',
+    '买家已寄出，等待管理员确认送达',
+    '买家已寄回，等待管理员确认送达',
     '退款处理中',
     '已退款给买家',
     '退货申请被驳回，交易维持',
-    '退货流程已关闭，交易维持'
+    '退货流程已关闭，交易维持',
+    '管理员已确认送达，请确认收到退货'
   ];
   return makeCard({
     head: ['退货单号 RET-' + String(r.id).padStart(4, '0'), '订单 #' + r.orderId],
@@ -2373,6 +2742,12 @@ function returnCard(r) {
 async function doAction(path, payload, okText, after) {
   const data = await post(path, payload);
   show('pageResult', data.ok ? 'good' : 'bad', data.ok ? okText : describe(data));
+  if (!data.ok && data.code === 6) {
+    // 旧页面版本冲突：1 秒内提示并刷新到最新数据（REQ-019）
+    show('pageResult', 'bad', '页面已过期，1 秒后自动刷新…');
+    setTimeout(() => location.reload(), 1000);
+    return data;
+  }
   if (data.ok) {
     await refresh();
     await refreshMe();
@@ -2403,6 +2778,8 @@ std::string WebUI::adminPage() const {
     <span class="order-tab" data-filter="return">退货裁决 <span class="tab-count" id="countReturn">0</span></span>
     <span class="order-tab" data-filter="product">商品 <span class="tab-count" id="countProduct">0</span></span>
     <span class="order-tab" data-filter="order">订单 <span class="tab-count" id="countOrder">0</span></span>
+    <span class="order-tab" data-filter="ticket">工单 <span class="tab-count" id="countTicket">0</span></span>
+    <span class="order-tab" data-filter="audit">审计 <span class="tab-count" id="countAudit">0</span></span>
   </div>
   <div id="cardList"></div>
 )BODY", R"JS(
@@ -2411,7 +2788,8 @@ const PRODUCT_STATUS = [
   { text: '审核中', kind: 'status-warn' },
   { text: '已发布', kind: 'status-ship' },
   { text: '已下架', kind: 'status-bad' },
-  { text: '已隐藏', kind: 'status-bad' }
+  { text: '已隐藏', kind: 'status-bad' },
+  { text: '审核驳回', kind: 'status-bad' }
 ];
 const REVIEW_STATUS = [
   { text: '待审核', kind: 'status-warn' },
@@ -2423,11 +2801,12 @@ const RETURN_STATUS = [
   { text: '待审核', kind: 'status-warn' },
   { text: '已通过 · 待寄回', kind: 'status-info' },
   { text: '买家已寄出', kind: 'status-ship' },
-  { text: '已寄回 · 待卖家确认', kind: 'status-ship' },
+  { text: '已寄回 · 待管理员确认送达', kind: 'status-ship' },
   { text: '已确认 · 退款中', kind: 'status-done' },
   { text: '已退款', kind: 'status-done' },
   { text: '已驳回', kind: 'status-bad' },
-  { text: '已关闭', kind: 'status-bad' }
+  { text: '已关闭', kind: 'status-bad' },
+  { text: '已确认送达 · 待卖家收货', kind: 'status-ship' }
 ];
 const ORDER_STATUS = [
   { text: '待付款', kind: 'status-warn' },
@@ -2439,11 +2818,13 @@ const ORDER_STATUS = [
 ];
 
 let products = {};
-let state = { reviews: [], returns: [], products: [], orders: [] };
+let state = { reviews: [], returns: [], products: [], orders: [], tickets: [], audit: [] };
 let filter = 'review';
 
 (async function init() {
-  if (!(await bootNav())) return;
+  const me = await bootNav();
+  if (!me) return;
+  if (!(me.role & 4)) { location.href = '/products'; return; }  // 仅管理员可进管理后台
   el('refreshBtn').addEventListener('click', refresh);
   document.querySelectorAll('.order-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -2457,9 +2838,10 @@ let filter = 'review';
 
 async function refresh() {
   try {
-    const [productList, reviews, returns, orders, escrow] = await Promise.all([
+    const [productList, reviews, returns, orders, escrow, tickets, audit] = await Promise.all([
       getJson('/api/products'), getJson('/api/reviews'), getJson('/api/returns'),
-      getJson('/api/orders'), getJson('/api/escrow')
+      getJson('/api/orders'), getJson('/api/escrow'), getJson('/api/tickets'),
+      getJson('/api/audit')
     ]);
     products = {};
     for (const product of productList) products[product.id] = product;
@@ -2467,6 +2849,8 @@ async function refresh() {
     state.returns = returns.slice().sort((a, b) => b.id - a.id);
     state.products = productList.slice().sort((a, b) => b.id - a.id);
     state.orders = orders.slice().sort((a, b) => b.id - a.id);
+    state.tickets = (tickets.items || []).sort((a, b) => b.id - a.id);
+    state.audit = (audit.items || []).slice(0, 100);
     el('escrowValue').textContent = '¥' + Number(escrow.balance || 0).toFixed(2);
     el('pendingReviews').textContent = state.reviews.filter((item) => item.status === 0).length;
     el('pendingReturns').textContent = state.returns.filter((item) => item.status === 0).length;
@@ -2474,6 +2858,8 @@ async function refresh() {
     setCount('countReturn', state.returns.length);
     setCount('countProduct', state.products.length);
     setCount('countOrder', state.orders.length);
+    setCount('countTicket', state.tickets.length);
+    setCount('countAudit', state.audit.length);
     render();
   } catch (error) {
     show('pageResult', 'bad', '✗ 请求失败：无法连接本地服务');
@@ -2493,6 +2879,8 @@ function render() {
   if (filter === 'return') state.returns.forEach((item) => cards.push(returnCard(item)));
   if (filter === 'product') state.products.forEach((item) => cards.push(productCard(item)));
   if (filter === 'order') state.orders.forEach((item) => cards.push(orderCard(item)));
+  if (filter === 'ticket') state.tickets.forEach((item) => cards.push(ticketCard(item)));
+  if (filter === 'audit') state.audit.forEach((item) => cards.push(auditCard(item)));
   if (!cards.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-card';
@@ -2536,11 +2924,25 @@ function productCard(p) {
   const status = PRODUCT_STATUS[p.status] || { text: '未知', kind: 'status-done' };
   const actions = [];
   if (p.status === 2) {
+    actions.push({ text: '违规隐藏', kind: 'btn-primary', run: () => {
+      if (!window.confirm('判定违规并隐藏？进行中的预约会被终止。')) return;
+      doAction('/api/products/hide', { productId: p.id }, '✓ 商品已隐藏', refresh);
+    } });
     actions.push({ text: '下架商品', kind: 'btn-outline', run: () => {
       if (!window.confirm('确定下架该商品？进行中的预约会被终止。')) return;
-      doAction('/api/products/remove', { productId: p.id }, '✓ 商品已下架', refresh);
+      doAction('/api/products/remove', { productId: p.id, version: p.version }, '✓ 商品已下架', refresh);
     } });
   }
+  if (p.status === 4) {
+    actions.push({ text: '恢复为草稿', kind: 'btn-primary', run: () => {
+      doAction('/api/products/restore', { productId: p.id }, '✓ 已恢复为草稿', refresh);
+    } });
+  }
+  const info = [
+    { text: '卖家账号 #' + p.sellerId + ' · 分类 ' + (p.category || '—') },
+    { text: '余量 ' + p.remaining + ' 件 · ' + (p.description || '暂无描述') }
+  ];
+  if (p.rejectReason) info.push({ text: '驳回理由：' + p.rejectReason, bold: true });
   return makeCard({
     head: ['商品编号 PRD-' + String(p.id).padStart(4, '0')],
     status: status.text,
@@ -2548,10 +2950,7 @@ function productCard(p) {
     title: p.title || '(未命名草稿)',
     emoji: emojiFor(p.category),
     grad: gradFor(p.id),
-    info: [
-      { text: '卖家账号 #' + p.sellerId + ' · 分类 ' + (p.category || '—') },
-      { text: '余量 ' + p.remaining + ' 件 · ' + (p.description || '暂无描述') }
-    ],
+    info: info,
     amountLabel: '售价',
     amount: p.price,
     amountNote: '余量 ' + p.remaining + ' 件',
@@ -2570,6 +2969,11 @@ function returnCard(r) {
       doAction('/api/returns/review', { returnId: r.id, approval: true, reason: '' }, '✓ 已通过退货申请', refresh);
     } });
     actions.push({ text: '驳回', kind: 'btn-outline', run: () => openOp('returnReview', r.id) });
+  }
+  if (r.status === 3) {
+    actions.push({ text: '确认快递送达', kind: 'btn-primary', run: () => {
+      doAction('/api/returns/arrival', { returnId: r.id }, '✓ 已确认快递送达', refresh);
+    } });
   }
   return makeCard({
     head: ['退货单号 RET-' + String(r.id).padStart(4, '0'), '订单 #' + r.orderId],
@@ -2596,19 +3000,97 @@ function returnHint(r) {
   const hints = [
     '通过后买家需在 7 天内寄回商品',
     '已通过，买家需在 {time} 内寄回商品，超时视为交易达成',
-    '买家已寄出，等待送达',
-    '买家已寄回，等待卖家确认收货',
+    '买家已寄出，等待管理员确认送达',
+    '买家已寄回，等待管理员确认送达',
     '卖家已确认收到，退款处理中',
     '已退款完成',
     '退货申请已驳回',
-    '退货流程已关闭'
+    '退货流程已关闭',
+    '已确认送达，等待卖家确认收货'
   ];
   return hints[r.status] || '';
+}
+
+function ticketCard(t) {
+  const product = products[t.productId] || {};
+  const actions = [];
+  if (t.status !== 2) {
+    actions.push({ text: '查看会话', kind: 'btn-primary', run: () => viewTicketConversation(t.id) });
+    actions.push({ text: '关闭工单', kind: 'btn-outline', run: () => {
+      doAction('/api/tickets/close', { ticketId: t.id }, '✓ 工单已关闭', refresh);
+    } });
+  }
+  const statusText = ['待处理', '处理中', '已关闭'][t.status] || '未知';
+  return makeCard({
+    head: ['工单 TKT-' + String(t.id).padStart(4, '0'), '商品 #' + t.productId],
+    status: statusText,
+    statusKind: t.status === 0 ? 'status-warn' : 'status-done',
+    title: product.title || ('商品 #' + t.productId),
+    emoji: emojiFor(product.category),
+    grad: gradFor(t.productId),
+    info: [
+      { text: '举报人 #' + t.reporterId + ' · 买家 #' + t.buyerId + ' · 卖家 #' + t.sellerId },
+      { text: '理由：' + (t.reason || '—') }
+    ],
+    amountLabel: '商品售价',
+    amount: product.price || 0,
+    amountNote: '仅可查看该商品下买卖双方会话',
+    actions: actions,
+    foot: t.status === 2 ? '工单已关闭' : '凭工单只读查看会话，操作已写审计日志'
+  });
+}
+
+function auditCard(a) {
+  const card = document.createElement('article');
+  card.className = 'order-card';
+  const head = document.createElement('div');
+  head.className = 'order-card-head';
+  head.textContent = '#' + a.id + ' · ' + new Date(Number(a.at)).toLocaleString();
+  const body = document.createElement('div');
+  body.className = 'order-card-body';
+  const info = document.createElement('div');
+  info.className = 'op-info';
+  const title = document.createElement('h3');
+  title.textContent = a.action + ' · ' + a.targetType + ' #' + a.targetId;
+  const detail = document.createElement('p');
+  detail.className = 'op-spec';
+  detail.textContent = '操作人 #' + a.actorId + ' · ' + (a.detail || '—');
+  info.append(title, detail);
+  body.appendChild(info);
+  card.append(head, body);
+  return card;
+}
+
+async function viewTicketConversation(ticketId) {
+  const data = await getJson('/api/moderation/conversation?ticketId=' + ticketId);
+  if (!data.ok) { show('pageResult', 'bad', describe(data)); return; }
+  const lines = (data.items || []).map((m) => '#' + m.senderId + ': ' + m.content).join('\n');
+  const host = el('pageResult');
+  host.hidden = false;
+  host.className = 'result';
+  host.style.whiteSpace = 'pre-wrap';
+  host.textContent = lines || '该会话暂无消息';
 }
 
 function orderCard(o) {
   const product = products[o.commodityId] || {};
   const status = ORDER_STATUS[o.status] || { text: '未知', kind: 'status-done' };
+  const actions = [];
+  // 商品下架/隐藏后，已产生的交易由管理员裁决（REQ-010）
+  if (o.status === 1 || o.status === 2 || o.status === 3) {
+    actions.push({ text: '保留交易', kind: 'btn-outline', run: () => {
+      const note = window.prompt('裁决说明（可空）：', '') || '';
+      doAction('/api/admin/orders/resolve', { orderId: o.id, continueTrade: true, note: note },
+               '✓ 已裁决继续交易', refresh);
+    } });
+    actions.push({ text: '终止并退款', kind: 'btn-primary', run: () => {
+      const note = window.prompt('终止交易理由（必填）：', '商品违规下架');
+      if (!note) return;
+      if (!window.confirm('终止交易并将托管货款退还给买家？')) return;
+      doAction('/api/admin/orders/resolve', { orderId: o.id, continueTrade: false, note: note },
+               '✓ 交易已终止并退款', refresh);
+    } });
+  }
   // 待付款用 payDeadline；待发货 / 待收货各 7 天；完成后 7 天退货窗口
   const deadline = o.status === 0 ? (Number(o.payDeadline) || 0)
                  : o.status === 1 ? deadlineAfter(o.paidAt, 7 * DAY_MS)
@@ -2636,7 +3118,7 @@ function orderCard(o) {
     amountLabel: '订单金额',
     amount: o.totalPrice,
     amountNote: o.status === 3 ? '已结算给卖家' : '托管中或已退款',
-    actions: [],
+    actions: actions,
     foot: hints[o.status] || '',
     footKind: o.status === 1 || o.status === 2 ? 'info' : '',
     deadline: deadline
@@ -2646,6 +3128,12 @@ function orderCard(o) {
 async function doAction(path, payload, okText, after) {
   const data = await post(path, payload);
   show('pageResult', data.ok ? 'good' : 'bad', data.ok ? okText : describe(data));
+  if (!data.ok && data.code === 6) {
+    // 旧页面版本冲突：1 秒内提示并刷新到最新数据（REQ-019）
+    show('pageResult', 'bad', '页面已过期，1 秒后自动刷新…');
+    setTimeout(() => location.reload(), 1000);
+    return data;
+  }
   if (data.ok) {
     await refresh();
     await refreshMe();
@@ -2689,7 +3177,8 @@ const OPS = {
     back: '/seller',
     fields: [{ name: 'changedPrice', label: '新价格（-1 不修改）', type: 'number', value: '-1' }],
     submit: (values) => post('/api/reservations/confirm', {
-      reservationId: Number(values.id), changedPrice: Number(values.changedPrice)
+      reservationId: Number(values.id), changedPrice: Number(values.changedPrice),
+      version: values.version
     })
   },
   review: {
@@ -2749,7 +3238,28 @@ const OPS = {
     ],
     submit: (values) => post('/api/products/draft', {
       productId: Number(values.id), title: values.title, description: values.description,
-      category: values.category, price: Number(values.price), remaining: Number(values.remaining)
+      category: values.category, price: Number(values.price), remaining: Number(values.remaining),
+      version: values.version
+    })
+  },
+  editPublished: {
+    title: '修改已发布商品', hint: '提交后进入审核，审核期间商品对买家不可见，已有预约会被终止。',
+    back: '/seller',
+    prefill: async (id) => {
+      const list = await getJson('/api/products');
+      return list.find((item) => item.id === id) || null;
+    },
+    fields: [
+      { name: 'title', label: '标题', value: '' },
+      { name: 'description', label: '描述', value: '' },
+      { name: 'category', label: '分类', value: '' },
+      { name: 'price', label: '价格', type: 'number', value: '0' },
+      { name: 'remaining', label: '余量', type: 'number', value: '1' }
+    ],
+    submit: (values) => post('/api/products/modify', {
+      productId: Number(values.id), title: values.title, description: values.description,
+      category: values.category, price: Number(values.price), remaining: Number(values.remaining),
+      version: values.version
     })
   }
 };
@@ -2759,6 +3269,7 @@ const OPS = {
   const params = new URLSearchParams(location.search);
   const key = params.get('op') || '';
   const id = Number(params.get('id') || 0);
+  const urlVersion = params.get('v');
   const spec = OPS[key];
   if (!spec) {
     el('opTitle').textContent = '未知操作';
@@ -2779,7 +3290,10 @@ const OPS = {
 
   el('opForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const values = { id: id };
+    // 版本号来源：URL 参数（列表卡片带入）或 prefill 得到的商品快照
+    let version = urlVersion !== null ? Number(urlVersion) : -1;
+    if (source && source.version !== undefined) version = Number(source.version);
+    const values = { id: id, version: version };
     spec.fields.forEach((field) => {
       const node = el('op_' + field.name);
       values[field.name] = node ? node.value : '';
@@ -2787,6 +3301,10 @@ const OPS = {
     const data = await spec.submit(values);
     if (!data.ok) {
       show('pageResult', 'bad', describe(data));
+      if (data.code === 6) {
+        show('pageResult', 'bad', '页面已过期，1 秒后自动刷新…');
+        setTimeout(() => location.reload(), 1000);
+      }
       return;
     }
     show('pageResult', 'good', '✓ 操作成功，正在返回…');
@@ -2994,13 +3512,14 @@ std::string WebUI::accountPage() const {
   <div class="page-head">
     <div>
       <h1 class="page-title">测试准备</h1>
-      <p class="hint">创建买家 / 卖家 / 管理员账号，并为当前账号充值；账号只保存在内存里。</p>
+      <p class="hint">管理员可创建账号、调整排序权重；所有用户可充值并查看站内通知。</p>
     </div>
   </div>
+  <p id="pageResult" class="result" hidden></p>
   <div class="workbench">
     <div class="stack">
-      <section class="card">
-        <h2>创建账号</h2>
+      <section class="card" data-role="admin">
+        <h2>创建账号（仅管理员）</h2>
         <p class="role-note">管理员账号由系统预置，不开放自助注册。</p>
         <form id="accountForm">
           <div class="row3">
@@ -3017,7 +3536,6 @@ std::string WebUI::accountPage() const {
           </div>
           <button class="btn btn-primary" type="submit">创建账号</button>
         </form>
-        <p id="pageResult" class="result" hidden></p>
       </section>
       <section class="card">
         <h2>账户充值</h2>
@@ -3026,24 +3544,40 @@ std::string WebUI::accountPage() const {
           <button class="btn btn-outline" type="submit">充值</button>
         </form>
       </section>
+      <section class="card" data-role="admin">
+        <h2>综合排序权重</h2>
+        <p class="role-note">四项之和须为 1；默认 0.5 / 0.2 / 0.1 / 0.2。</p>
+        <form id="scoreForm">
+          <div class="row">
+            <label class="field">匹配度<input id="wMatch" type="number" step="0.01" value="0.5"></label>
+            <label class="field">近期评价<input id="wRating" type="number" step="0.01" value="0.2"></label>
+          </div>
+          <div class="row">
+            <label class="field">浏览量<input id="wView" type="number" step="0.01" value="0.1"></label>
+            <label class="field">销量<input id="wSales" type="number" step="0.01" value="0.2"></label>
+          </div>
+          <button class="btn btn-outline" type="submit">保存权重</button>
+        </form>
+      </section>
     </div>
-    <section class="card">
-      <h2>本次会话已注册</h2>
-      <ul id="users" class="list"><li class="empty">还没有注册账号</li></ul>
-    </section>
+    <div class="stack">
+      <section class="card">
+        <h2>站内通知 <button class="btn btn-ghost btn-sm" id="readAllBtn" type="button">全部已读</button></h2>
+        <ul id="notifList" class="list"><li class="empty">暂无通知</li></ul>
+      </section>
+      <section class="card" data-role="admin">
+        <h2>本次会话已注册</h2>
+        <ul id="users" class="list"><li class="empty">还没有注册账号</li></ul>
+      </section>
+    </div>
   </div>
 )BODY", R"JS(
+let me = null;
+
 (async function init() {
-  if (!(await bootNav())) return;
-  el('accountForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const data = await post('/api/dev/account', {
-      username: val('accName'), password: val('accPass'), role: num('accRole')
-    });
-    show('pageResult', data.ok ? 'good' : 'bad',
-         data.ok ? '✓ 创建成功：' + data.username + '（id=' + data.id + '）' : describe(data));
-    if (data.ok) await refreshUsers();
-  });
+  me = await bootNav();
+  if (!me) return;
+
   el('balanceForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const data = await post('/api/account/recharge', { amount: num('balanceAmount') });
@@ -3051,7 +3585,35 @@ std::string WebUI::accountPage() const {
          data.ok ? '✓ 充值成功，当前余额 ¥' + Number(data.balance).toFixed(2) : describe(data));
     if (data.ok) await refreshMe();
   });
-  await refreshUsers();
+
+  if (me.role & 4) {
+    el('accountForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = await post('/api/dev/account', {
+        username: val('accName'), password: val('accPass'), role: num('accRole')
+      });
+      show('pageResult', data.ok ? 'good' : 'bad',
+           data.ok ? '✓ 创建成功：' + data.username + '（id=' + data.id + '）' : describe(data));
+      if (data.ok) await refreshUsers();
+    });
+    el('scoreForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const data = await post('/api/score-config', {
+        matchWeight: num('wMatch'), ratingWeight: num('wRating'),
+        viewWeight: num('wView'), salesWeight: num('wSales')
+      });
+      show('pageResult', data.ok ? 'good' : 'bad', data.ok ? '✓ 权重已保存' : describe(data));
+    });
+    await refreshUsers();
+    await loadScoreConfig();
+  }
+
+  el('readAllBtn').addEventListener('click', async () => {
+    await post('/api/notifications/read', {});
+    await refreshNotifications();
+  });
+  await refreshNotifications();
+  setInterval(refreshNotifications, 5000);
 })();
 
 async function refreshUsers() {
@@ -3062,25 +3624,53 @@ async function refreshUsers() {
     show('pageResult', 'bad', '✗ 请求失败：无法连接本地服务');
   }
 }
+
+async function loadScoreConfig() {
+  try {
+    const data = await getJson('/api/score-config');
+    if (!data.ok) return;
+    el('wMatch').value = data.matchWeight;
+    el('wRating').value = data.ratingWeight;
+    el('wView').value = data.viewWeight;
+    el('wSales').value = data.salesWeight;
+  } catch (error) { /* ignore */ }
+}
+
+async function refreshNotifications() {
+  try {
+    const data = await getJson('/api/notifications');
+    if (!data.ok) return;
+    const items = data.items || [];
+    renderRows('notifList', items, (n) => [
+      '#' + n.id + ' ', n.text, n.read ? '' : '（未读）'
+    ]);
+  } catch (error) { /* ignore */ }
+}
 )JS");
 }
 
 long long WebUI::sessionAccount(const std::string& cookieHeader) const {
     const std::string token = cookieValue(cookieHeader, "sid");
     if (token.empty()) return 0;
+    std::lock_guard<std::mutex> lock(uiMutex);
     auto it = sessions.find(token);
     return it == sessions.end() ? 0 : it->second;
 }
 
 std::string WebUI::createSession(long long accountId) {
-    const std::string token = randomToken();
-    sessions[token] = accountId;
+    const std::string token = randomToken();  // 生成 token 不碰共享状态，放在锁外
+    {
+        std::lock_guard<std::mutex> lock(uiMutex);
+        sessions[token] = accountId;
+    }
     return token;
 }
 
 void WebUI::destroySession(const std::string& cookieHeader) {
     const std::string token = cookieValue(cookieHeader, "sid");
-    if (!token.empty()) sessions.erase(token);
+    if (token.empty()) return;
+    std::lock_guard<std::mutex> lock(uiMutex);
+    sessions.erase(token);
 }
 
 std::string WebUI::meJson(const std::string& cookieHeader) {
@@ -3107,30 +3697,7 @@ WebReply WebUI::handleRegister(const std::string& body) {
         return {errorJson("请求体缺少 username / password", -1), ""};
     }
 
-    // 前端校验可以被绕过，所以 UI 层再校验一遍（REQ-027）
-    const bool skipValidation = body.find("\"skipValidation\":true") != std::string::npos;
-    if (!skipValidation) {
-        const size_t nameLength = utf8Length(username);
-        if (nameLength < 4 || nameLength > 20) {
-            std::cout << "[register] '" << username << "' rejected by format check\n";
-            return {errorJson("用户名需为 4–20 位", static_cast<int>(Err::InvalidArg)), ""};
-        }
-        bool hasLetter = false;
-        bool hasDigit = false;
-        for (unsigned char c : password) {
-            if (std::isalpha(c)) hasLetter = true;
-            if (std::isdigit(c)) hasDigit = true;
-        }
-        if (password.size() < 8) {
-            std::cout << "[register] '" << username << "' rejected by format check\n";
-            return {errorJson("密码至少 8 位", static_cast<int>(Err::InvalidArg)), ""};
-        }
-        if (!hasLetter || !hasDigit) {
-            std::cout << "[register] '" << username << "' rejected by format check\n";
-            return {errorJson("密码需同时包含字母和数字", static_cast<int>(Err::InvalidArg)), ""};
-        }
-    }
-
+    // 格式校验在 AuthService 内完成（服务端唯一权威，D-004）。
     Result<long long> result = auth.registerUser(username, password);
     if (!result.ok()) {
         std::cout << "[register] '" << username << "' failed: " << result.msg
@@ -3138,7 +3705,10 @@ WebReply WebUI::handleRegister(const std::string& body) {
         return {errorJson(result.msg, static_cast<int>(result.code)), ""};
     }
 
-    registered.push_back({result.value, username});
+    {
+        std::lock_guard<std::mutex> lock(uiMutex);
+        registered.push_back({result.value, username});
+    }
     std::cout << "[register] '" << username << "' ok, id=" << result.value << "\n";
     return {"{\"ok\":true,\"id\":" + std::to_string(result.value) +
                 ",\"username\":\"" + jsonEscape(username) + "\",\"msg\":\"注册成功\"}",
@@ -3167,16 +3737,27 @@ WebReply WebUI::handleLogin(const std::string& body) {
               << ", session=" << token << "\n";
     return {"{\"ok\":true,\"id\":" + std::to_string(result.value) +
                 ",\"username\":\"" + jsonEscape(username) + "\",\"msg\":\"登录成功\"}",
-            "Set-Cookie: sid=" + token + "; HttpOnly; Path=/; SameSite=Lax\r\n"};
+            "Set-Cookie: sid=" + token + "; HttpOnly; Path=/; SameSite=Lax" +
+                (secureCookie_ ? "; Secure" : "") + "\r\n"};
 }
 
 WebReply WebUI::handleLogout(const std::string& cookieHeader) {
     destroySession(cookieHeader);
     std::cout << "[logout] session cleared\n";
-    return {okJson(), "Set-Cookie: sid=; Max-Age=0; HttpOnly; Path=/; SameSite=Lax\r\n"};
+    return {okJson(), "Set-Cookie: sid=; Max-Age=0; HttpOnly; Path=/; SameSite=Lax" +
+                          std::string(secureCookie_ ? "; Secure" : "") + "\r\n"};
 }
 
-std::string WebUI::handleCreateAccount(const std::string& body) {
+std::string WebUI::handleCreateAccount(const std::string& body, long long accountId) {
+    // 后台建号仅管理员可用（REQ-003 / REQ-004 / D-001）
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    Result<Account> caller = auth.getAccount(accountId);
+    if (!caller.ok())
+        return errorJson(caller.msg, static_cast<int>(caller.code));
+    if (!caller.value.hasAbility(Admin))
+        return errorJson("仅管理员可创建账号", static_cast<int>(Err::Forbidden));
+
     std::string username;
     std::string password;
     double roleValue = 0;
@@ -3199,7 +3780,7 @@ std::string WebUI::handleCreateAccount(const std::string& body) {
 
     Role role = static_cast<Role>(rawRole);
 
-    Result<long long> result = auth.createAccount(username, password, role);
+    Result<long long> result = auth.createAccount(username, password, role, accountId);
     if (!result.ok()) {
         std::cout << "[dev] '" << username << "' failed: " << result.msg
                   << " (code=" << static_cast<int>(result.code) << ")\n";
@@ -3221,7 +3802,8 @@ std::string WebUI::handleRecharge(const std::string& body, long long accountId) 
     if (!jsonNumberField(body, "amount", amount))
         return errorJson("请求体缺少 amount", -1);
 
-    Status status = auth.recharge(accountId, amount);
+    // 自助充值保留原行为（D-020 本次不处理）；actorId 用于审计。
+    Status status = auth.recharge(accountId, accountId, amount);
     if (!status.ok()) {
         std::cout << "[auth] recharge " << accountId << " failed: " << status.msg
                   << " (code=" << static_cast<int>(status.code) << ")\n";
@@ -3271,8 +3853,11 @@ std::string WebUI::handleSaveDraft(const std::string& body, long long accountId)
         !jsonNumberField(body, "remaining", remaining))
         return errorJson("请求体缺少 price / remaining", static_cast<int>(Err::InvalidArg));
 
+    long long version = -1;
+    jsonLongField(body, "version", version);  // 缺省 -1 表示不做乐观锁校验
+
     Status status = products.saveDraft(accountId, productId, title, description, category,
-                                       price, static_cast<int>(remaining));
+                                       price, static_cast<int>(remaining), version);
     if (!status.ok()) {
         std::cout << "[product] saveDraft " << productId << " by " << accountId
                   << " failed: " << status.msg
@@ -3292,7 +3877,10 @@ std::string WebUI::handleSubmitReview(const std::string& body, long long account
     if (!jsonLongField(body, "productId", productId))
         return errorJson("请求体缺少 productId", -1);
 
-    Result<long long> result = products.submitForReview(accountId, productId);
+    long long version = -1;
+    jsonLongField(body, "version", version);
+
+    Result<long long> result = products.submitForReview(accountId, productId, version);
     if (!result.ok()) {
         std::cout << "[product] submit " << productId << " by " << accountId
                   << " failed: " << result.msg
@@ -3303,6 +3891,62 @@ std::string WebUI::handleSubmitReview(const std::string& body, long long account
     std::cout << "[product] submit " << productId << " by " << accountId
               << " ok, reviewId=" << result.value << "\n";
     return "{\"ok\":true,\"reviewApplicationId\":" + std::to_string(result.value) + "}";
+}
+
+std::string WebUI::handleSubmitModification(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+
+    long long productId = 0;
+    if (!jsonLongField(body, "productId", productId))
+        return errorJson("请求体缺少 productId", -1);
+
+    std::string title, description, category;
+    double price = 0, remaining = 0;
+    jsonStringField(body, "title", title);
+    jsonStringField(body, "description", description);
+    jsonStringField(body, "category", category);
+    if (!jsonNumberField(body, "price", price) ||
+        !jsonNumberField(body, "remaining", remaining))
+        return errorJson("请求体缺少 price / remaining", static_cast<int>(Err::InvalidArg));
+
+    long long version = -1;
+    jsonLongField(body, "version", version);
+
+    Result<long long> result = products.submitModification(
+        accountId, productId, title, description, category, price,
+        static_cast<int>(remaining), version);
+    if (!result.ok())
+        return errorJson(result.msg, static_cast<int>(result.code));
+    return "{\"ok\":true,\"reviewApplicationId\":" + std::to_string(result.value) + "}";
+}
+
+std::string WebUI::handleHideProduct(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long productId = 0;
+    if (!jsonLongField(body, "productId", productId))
+        return errorJson("请求体缺少 productId", -1);
+    Status status = products.hideForViolation(accountId, productId);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::handleRestoreProduct(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long productId = 0;
+    if (!jsonLongField(body, "productId", productId))
+        return errorJson("请求体缺少 productId", -1);
+
+    Result<Account> caller = auth.getAccount(accountId);
+    if (!caller.ok()) return errorJson(caller.msg, static_cast<int>(caller.code));
+
+    Status status = caller.value.hasAbility(Admin)
+        ? products.restoreHidden(accountId, productId)
+        : products.restoreToDraft(accountId, productId);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
 }
 
 std::string WebUI::handleReview(const std::string& body, long long accountId) {
@@ -3382,7 +4026,10 @@ std::string WebUI::handleCancelReservation(const std::string& body, long long ac
     if (!jsonLongField(body, "reservationId", reservationId))
         return errorJson("请求体缺少 reservationId", -1);
 
-    Result<long long> result = trades.cancelReservation(accountId, reservationId);
+    long long version = -1;
+    jsonLongField(body, "version", version);
+
+    Result<long long> result = trades.cancelReservation(accountId, reservationId, version);
     if (!result.ok()) {
         std::cout << "[trade] cancel reservation " << reservationId << " by " << accountId
                   << " failed: " << result.msg
@@ -3403,9 +4050,11 @@ std::string WebUI::handleConfirmReservation(const std::string& body, long long a
     if (!jsonLongField(body, "reservationId", reservationId))
         return errorJson("请求体缺少 reservationId", -1);
     jsonNumberField(body, "changedPrice", changedPrice);
+    long long version = -1;
+    jsonLongField(body, "version", version);
 
     Result<long long> result = trades.confirmReservation(
-        accountId, reservationId, static_cast<int>(changedPrice));
+        accountId, reservationId, static_cast<int>(changedPrice), version);
     if (!result.ok()) {
         std::cout << "[trade] confirm reservation " << reservationId << " by " << accountId
                   << " failed: " << result.msg
@@ -3424,8 +4073,10 @@ std::string WebUI::handleBuy(const std::string& body, long long accountId) {
     long long reservationId = 0;
     if (!jsonLongField(body, "reservationId", reservationId))
         return errorJson("请求体缺少 reservationId", -1);
+    long long version = -1;
+    jsonLongField(body, "version", version);
 
-    Result<long long> result = trades.buy(accountId, reservationId);
+    Result<long long> result = trades.buy(accountId, reservationId, version);
     if (!result.ok()) {
         std::cout << "[trade] buy reservation " << reservationId << " by " << accountId
                   << " failed: " << result.msg
@@ -3445,8 +4096,10 @@ std::string WebUI::handleShip(const std::string& body, long long accountId) {
     long long orderId = 0;
     if (!jsonLongField(body, "orderId", orderId))
         return errorJson("请求体缺少 orderId", -1);
+    long long version = -1;
+    jsonLongField(body, "version", version);
 
-    Status status = trades.ship(accountId, orderId);
+    Status status = trades.ship(accountId, orderId, version);
     if (!status.ok()) {
         std::cout << "[trade] ship order " << orderId << " by " << accountId
                   << " failed: " << status.msg
@@ -3465,8 +4118,10 @@ std::string WebUI::handleConfirmReceipt(const std::string& body, long long accou
     long long orderId = 0;
     if (!jsonLongField(body, "orderId", orderId))
         return errorJson("请求体缺少 orderId", -1);
+    long long version = -1;
+    jsonLongField(body, "version", version);
 
-    Status status = trades.confirmReceipt(accountId, orderId);
+    Status status = trades.confirmReceipt(accountId, orderId, version);
     if (!status.ok()) {
         std::cout << "[trade] confirm receipt " << orderId << " by " << accountId
                   << " failed: " << status.msg
@@ -3476,6 +4131,24 @@ std::string WebUI::handleConfirmReceipt(const std::string& body, long long accou
 
     std::cout << "[trade] confirm receipt " << orderId << " by " << accountId
               << " ok, escrow released\n";
+    return okJson();
+}
+
+std::string WebUI::handleResolveOrder(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+
+    long long orderId = 0;
+    bool continueTrade = false;
+    if (!jsonLongField(body, "orderId", orderId) ||
+        !jsonBoolField(body, "continueTrade", continueTrade))
+        return errorJson("请求体缺少 orderId / continueTrade",
+                         static_cast<int>(Err::InvalidArg));
+    std::string note;
+    jsonStringField(body, "note", note);
+
+    Status status = trades.adminResolveOrder(accountId, orderId, continueTrade, note);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
     return okJson();
 }
 
@@ -3549,6 +4222,20 @@ std::string WebUI::handleReturnDelivered(const std::string& body, long long acco
     }
 
     std::cout << "[return] deliver " << returnId << " by " << accountId << " ok\n";
+    return okJson();
+}
+
+std::string WebUI::handleReturnArrival(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+
+    long long returnId = 0;
+    if (!jsonLongField(body, "returnId", returnId))
+        return errorJson("请求体缺少 returnId", -1);
+
+    Status status = returns.confirmArrival(accountId, returnId);
+    if (!status.ok())
+        return errorJson(status.msg, static_cast<int>(status.code));
     return okJson();
 }
 
@@ -3666,8 +4353,197 @@ std::string WebUI::handleSendMessage(const std::string& body, long long accountI
     return "{\"ok\":true,\"messageId\":" + std::to_string(result.value) + "}";
 }
 
-std::string WebUI::searchJson(const SearchQuery& query) {
-    Result<std::vector<SearchItem>> result = search.search(query);
+std::string WebUI::handleRate(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long orderId = 0;
+    double score = 0;
+    if (!jsonLongField(body, "orderId", orderId) ||
+        !jsonNumberField(body, "score", score))
+        return errorJson("请求体缺少 orderId / score", static_cast<int>(Err::InvalidArg));
+    std::string content;
+    jsonStringField(body, "content", content);
+    Status status = ratings.rate(accountId, orderId, static_cast<int>(score), content);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::handleView(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long productId = 0;
+    if (!jsonLongField(body, "productId", productId))
+        return errorJson("请求体缺少 productId", static_cast<int>(Err::InvalidArg));
+    Status status = ratings.recordView(accountId, productId);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::scoreConfigJson() {
+    Result<ScoreConfig> result = ratings.getScoreConfig();
+    if (!result.ok()) return errorJson(result.msg, static_cast<int>(result.code));
+    const ScoreConfig& c = result.value;
+    return "{\"ok\":true,\"matchWeight\":" + std::to_string(c.matchWeight) +
+           ",\"ratingWeight\":" + std::to_string(c.ratingWeight) +
+           ",\"viewWeight\":" + std::to_string(c.viewWeight) +
+           ",\"salesWeight\":" + std::to_string(c.salesWeight) + "}";
+}
+
+std::string WebUI::handleSetScoreConfig(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    ScoreConfig config;
+    if (!jsonNumberField(body, "matchWeight", config.matchWeight) ||
+        !jsonNumberField(body, "ratingWeight", config.ratingWeight) ||
+        !jsonNumberField(body, "viewWeight", config.viewWeight) ||
+        !jsonNumberField(body, "salesWeight", config.salesWeight))
+        return errorJson("请求体缺少四个权重字段", static_cast<int>(Err::InvalidArg));
+    Status status = ratings.setScoreConfig(accountId, config);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::handleCreateTicket(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long productId = 0;
+    if (!jsonLongField(body, "productId", productId))
+        return errorJson("请求体缺少 productId", static_cast<int>(Err::InvalidArg));
+    std::string reason;
+    if (!jsonStringField(body, "reason", reason))
+        return errorJson("请求体缺少 reason", static_cast<int>(Err::InvalidArg));
+    Result<long long> result = moderation.createTicket(accountId, productId, reason);
+    if (!result.ok()) return errorJson(result.msg, static_cast<int>(result.code));
+    return "{\"ok\":true,\"ticketId\":" + std::to_string(result.value) + "}";
+}
+
+std::string WebUI::ticketsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<ComplaintTicket> list = moderation.listTicketsFor(accountId);
+    std::string json = "{\"ok\":true,\"items\":[";
+    for (size_t i = 0; i < list.size(); ++i) {
+        const ComplaintTicket& t = list[i];
+        if (i != 0) json += ",";
+        json += "{\"id\":" + std::to_string(t.id) +
+                ",\"productId\":" + std::to_string(t.productId) +
+                ",\"buyerId\":" + std::to_string(t.buyerId) +
+                ",\"sellerId\":" + std::to_string(t.sellerId) +
+                ",\"reporterId\":" + std::to_string(t.reporterId) +
+                ",\"reason\":\"" + jsonEscape(t.reason) + "\"" +
+                ",\"status\":" + std::to_string(static_cast<int>(t.status)) +
+                ",\"createdAt\":" + std::to_string(toMillis(t.createdAt)) + "}";
+    }
+    json += "]}";
+    return json;
+}
+
+std::string WebUI::moderationConversationJson(long long ticketId, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    Result<std::vector<Message>> result =
+        moderation.viewConversationWithTicket(accountId, ticketId);
+    if (!result.ok()) return errorJson(result.msg, static_cast<int>(result.code));
+
+    std::string json = "{\"ok\":true,\"items\":[";
+    const std::vector<Message>& list = result.value;
+    for (size_t i = 0; i < list.size(); ++i) {
+        const Message& msg = list[i];
+        if (i != 0) json += ",";
+        json += "{\"id\":" + std::to_string(msg.id) +
+                ",\"conversationId\":" + std::to_string(msg.conversationId) +
+                ",\"senderId\":" + std::to_string(msg.senderId) +
+                ",\"kind\":" + std::to_string(static_cast<int>(msg.kind)) +
+                ",\"content\":\"" + jsonEscape(msg.content) + "\"" +
+                ",\"sentAt\":" + std::to_string(toMillis(msg.sentAt)) + "}";
+    }
+    json += "]}";
+    return json;
+}
+
+std::string WebUI::handleCloseTicket(const std::string& body, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    long long ticketId = 0;
+    if (!jsonLongField(body, "ticketId", ticketId))
+        return errorJson("请求体缺少 ticketId", static_cast<int>(Err::InvalidArg));
+    Status status = moderation.closeTicket(accountId, ticketId);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::notificationsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<Notification> list = notifications.listFor(accountId);
+    std::string json = "{\"ok\":true,\"items\":[";
+    for (size_t i = 0; i < list.size(); ++i) {
+        const Notification& n = list[i];
+        if (i != 0) json += ",";
+        json += "{\"id\":" + std::to_string(n.id) +
+                ",\"type\":" + std::to_string(static_cast<int>(n.type)) +
+                ",\"refId\":" + std::to_string(n.refId) +
+                ",\"text\":\"" + jsonEscape(n.text) + "\"" +
+                ",\"at\":" + std::to_string(toMillis(n.at)) +
+                ",\"read\":" + (n.read ? "true" : "false") + "}";
+    }
+    json += "]}";
+    return json;
+}
+
+std::string WebUI::handleMarkNotificationsRead(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    Status status = notifications.markAllRead(accountId);
+    if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
+    return okJson();
+}
+
+std::string WebUI::auditJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    bool allowed = false;
+    const std::vector<AuditLog> list = notifications.listAudit(accountId, allowed);
+    if (!allowed)
+        return errorJson("仅管理员可查看审计日志", static_cast<int>(Err::Forbidden));
+
+    std::string json = "{\"ok\":true,\"items\":[";
+    for (size_t i = 0; i < list.size(); ++i) {
+        const AuditLog& a = list[i];
+        if (i != 0) json += ",";
+        json += "{\"id\":" + std::to_string(a.id) +
+                ",\"actorId\":" + std::to_string(a.actorId) +
+                ",\"action\":\"" + jsonEscape(a.action) + "\"" +
+                ",\"targetType\":\"" + jsonEscape(a.targetType) + "\"" +
+                ",\"targetId\":" + std::to_string(a.targetId) +
+                ",\"detail\":\"" + jsonEscape(a.detail) + "\"" +
+                ",\"at\":" + std::to_string(toMillis(a.at)) + "}";
+    }
+    json += "]}";
+    return json;
+}
+
+std::string WebUI::searchJson(const SearchQuery& query, long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+
+    Result<Account> me = auth.getAccount(accountId);
+    if (!me.ok()) return errorJson(me.msg, static_cast<int>(me.code));
+
+    const bool isAdmin = me.value.hasAbility(Admin);
+    if (!isAdmin && !me.value.hasAbility(Buyer))
+        return errorJson("仅买家或管理员可搜索", static_cast<int>(Err::Forbidden));
+
+    SearchQuery effective = query;
+    if (!isAdmin) {
+        // 买家只能查已发布/售罄；不能借 status 参数看到草稿、审核中、下架、隐藏
+        if (query.hasStatus && query.status != ProductStatus::Published)
+            return errorJson("无权按该状态查询", static_cast<int>(Err::Forbidden));
+        effective.hasStatus = true;
+        effective.status = ProductStatus::Published;
+    }
+
+    Result<std::vector<SearchItem>> result = search.search(effective);
     if (!result.ok()) {
         return errorJson(result.msg, static_cast<int>(result.code));
     }
@@ -3682,9 +4558,15 @@ std::string WebUI::searchJson(const SearchQuery& query) {
                 ",\"category\":\"" + jsonEscape(item.category) + "\"" +
                 ",\"price\":" + std::to_string(item.price) +
                 ",\"remaining\":" + std::to_string(item.remaining) +
+                ",\"status\":" + std::to_string(static_cast<int>(item.status)) +
                 ",\"soldOut\":" + (item.soldOut ? "true" : "false") +
                 ",\"sales30d\":" + std::to_string(item.sales30d) +
+                ",\"views30d\":" + std::to_string(item.views30d) +
+                ",\"ratingAvg\":" + std::to_string(item.ratingAvg) +
+                ",\"ratingCount\":" + std::to_string(item.ratingCount) +
                 ",\"matchScore\":" + std::to_string(item.matchScore) +
+                ",\"ratingScore\":" + std::to_string(item.ratingScore) +
+                ",\"viewScore\":" + std::to_string(item.viewScore) +
                 ",\"salesScore\":" + std::to_string(item.salesScore) +
                 ",\"totalScore\":" + std::to_string(item.totalScore) + "}";
     }
@@ -3692,8 +4574,10 @@ std::string WebUI::searchJson(const SearchQuery& query) {
     return json;
 }
 
-std::string WebUI::productsJson() {
-    std::vector<Commodity> list = products.listProducts();
+std::string WebUI::productsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<Commodity> list = products.listProductsFor(accountId);
     std::string json = "[";
     for (size_t i = 0; i < list.size(); ++i) {
         const Commodity& c = list[i];
@@ -3705,14 +4589,20 @@ std::string WebUI::productsJson() {
                 ",\"category\":\"" + jsonEscape(c.category) + "\"" +
                 ",\"price\":" + std::to_string(c.price) +
                 ",\"remaining\":" + std::to_string(c.remaining) +
-                ",\"status\":" + std::to_string(static_cast<int>(c.status)) + "}";
+                ",\"status\":" + std::to_string(static_cast<int>(c.status)) +
+                ",\"version\":" + std::to_string(c.version) +
+                ",\"savedAt\":" + std::to_string(toMillis(c.savedAt)) +
+                ",\"publishedAt\":" + std::to_string(toMillis(c.publishedAt)) +
+                ",\"rejectReason\":\"" + jsonEscape(c.rejectReason) + "\"}";
     }
     json += "]";
     return json;
 }
 
-std::string WebUI::reviewsJson() {
-    std::vector<ReviewApplication> list = products.listReviews();
+std::string WebUI::reviewsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<ReviewApplication> list = products.listReviewsFor(accountId);
     std::string json = "[";
     for (size_t i = 0; i < list.size(); ++i) {
         const ReviewApplication& r = list[i];
@@ -3723,14 +4613,18 @@ std::string WebUI::reviewsJson() {
                 ",\"reviewerId\":" + std::to_string(r.reviewerId) +
                 ",\"status\":" + std::to_string(static_cast<int>(r.status)) +
                 ",\"type\":" + std::to_string(static_cast<int>(r.type)) +
-                ",\"rejectReason\":\"" + jsonEscape(r.rejectReason) + "\"}";
+                ",\"rejectReason\":\"" + jsonEscape(r.rejectReason) + "\"" +
+                ",\"createdAt\":" + std::to_string(toMillis(r.createdAt)) +
+                ",\"reviewedAt\":" + std::to_string(toMillis(r.reviewedAt)) + "}";
     }
     json += "]";
     return json;
 }
 
-std::string WebUI::reservationsJson() {
-    std::vector<Reservation> list = trades.listReservations();
+std::string WebUI::reservationsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<Reservation> list = trades.listReservationsFor(accountId);
     std::string json = "[";
     for (size_t i = 0; i < list.size(); ++i) {
         const Reservation& r = list[i];
@@ -3742,7 +4636,7 @@ std::string WebUI::reservationsJson() {
                 ",\"amount\":" + std::to_string(r.amount) +
                 ",\"commodityPrice\":" + std::to_string(r.commodityPrice) +
                 ",\"status\":" + std::to_string(static_cast<int>(r.status)) +
-                // 时间戳（毫秒）：前端据此显示「还剩多久确认 / 付款」的倒计时
+                ",\"version\":" + std::to_string(r.version) +
                 ",\"createdAt\":" + std::to_string(toMillis(r.createdAt)) +
                 ",\"confirmedAt\":" + std::to_string(toMillis(r.confirmedAt)) + "}";
     }
@@ -3750,8 +4644,10 @@ std::string WebUI::reservationsJson() {
     return json;
 }
 
-std::string WebUI::ordersJson() {
-    std::vector<Order> list = trades.listOrders();
+std::string WebUI::ordersJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<Order> list = trades.listOrdersFor(accountId);
     std::string json = "[";
     for (size_t i = 0; i < list.size(); ++i) {
         const Order& o = list[i];
@@ -3764,7 +4660,7 @@ std::string WebUI::ordersJson() {
                 ",\"amount\":" + std::to_string(o.amount) +
                 ",\"totalPrice\":" + std::to_string(o.totalPrice) +
                 ",\"status\":" + std::to_string(static_cast<int>(o.status)) +
-                // 时间戳（毫秒）：前端据此显示付款 / 发货 / 收货 / 退货窗口倒计时
+                ",\"version\":" + std::to_string(o.version) +
                 ",\"payDeadline\":" + std::to_string(toMillis(o.payDeadline)) +
                 ",\"paidAt\":" + std::to_string(toMillis(o.paidAt)) +
                 ",\"shippedAt\":" + std::to_string(toMillis(o.shippedAt)) +
@@ -3774,8 +4670,10 @@ std::string WebUI::ordersJson() {
     return json;
 }
 
-std::string WebUI::returnsJson() {
-    std::vector<ReturnRequest> list = returns.listReturns();
+std::string WebUI::returnsJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    const std::vector<ReturnRequest> list = returns.listReturnsFor(accountId);
     std::string json = "[";
     for (size_t i = 0; i < list.size(); ++i) {
         const ReturnRequest& r = list[i];
@@ -3788,26 +4686,44 @@ std::string WebUI::returnsJson() {
                 ",\"reviewReason\":\"" + jsonEscape(r.reviewReason) + "\"" +
                 ",\"trackingNo\":\"" + jsonEscape(r.trackingNo) + "\"" +
                 ",\"status\":" + std::to_string(static_cast<int>(r.status)) +
-                // 时间戳（毫秒）：前端据此显示「还剩多久寄回」等倒计时
+                ",\"version\":" + std::to_string(r.version) +
                 ",\"applyAt\":" + std::to_string(toMillis(r.applyAt)) +
                 ",\"approveAt\":" + std::to_string(toMillis(r.approveAt)) +
                 ",\"deliveredAt\":" + std::to_string(toMillis(r.deliveredAt)) +
+                ",\"arrivedAt\":" + std::to_string(toMillis(r.arrivedAt)) +
                 ",\"receivedAt\":" + std::to_string(toMillis(r.receivedAt)) + "}";
     }
     json += "]";
     return json;
 }
 
-std::string WebUI::escrowJson() {
+std::string WebUI::escrowJson(long long accountId) {
+    if (accountId == 0)
+        return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
+    Result<Account> me = auth.getAccount(accountId);
+    if (!me.ok()) return errorJson(me.msg, static_cast<int>(me.code));
+    if (!me.value.hasAbility(Admin))
+        return errorJson("仅管理员可查看平台托管总额", static_cast<int>(Err::Forbidden));
     return "{\"ok\":true,\"balance\":" + std::to_string(trades.escrowBalance()) + "}";
 }
 
-std::string WebUI::registeredUsersJson() const {
+std::string WebUI::registeredUsersJson(long long accountId) {
+    // 仅管理员可见；其他身份返回空数组，避免泄露注册名单
+    if (accountId == 0) return "[]";
+    Result<Account> me = auth.getAccount(accountId);
+    if (!me.ok() || !me.value.hasAbility(Admin)) return "[]";
+
+    std::vector<RegisteredAccount> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(uiMutex);
+        snapshot = registered;
+    }
+
     std::string json = "[";
-    for (size_t i = 0; i < registered.size(); ++i) {
+    for (size_t i = 0; i < snapshot.size(); ++i) {
         if (i != 0) json += ",";
-        json += "{\"id\":" + std::to_string(registered[i].id) +
-                ",\"username\":\"" + jsonEscape(registered[i].username) + "\"}";
+        json += "{\"id\":" + std::to_string(snapshot[i].id) +
+                ",\"username\":\"" + jsonEscape(snapshot[i].username) + "\"}";
     }
     json += "]";
     return json;

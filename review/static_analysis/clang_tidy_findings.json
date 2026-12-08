@@ -1,0 +1,1250 @@
+[
+  {
+    "file": "src/common/Clock.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/common/Clock.h",
+    "line": 4,
+    "col": 7,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'Clock' defines a default destructor but does not define a copy constructor, a copy assignment operator, a move constructor or a move assignment operator",
+    "count": 12
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 69,
+    "col": 69,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 69,
+    "col": 80,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 72,
+    "col": 60,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 73,
+    "col": 60,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 74,
+    "col": 60,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 83,
+    "col": 43,
+    "check": "bugprone-implicit-widening-of-multiplication-result",
+    "message": "result of multiplication in type 'int' is used as a pointer offset after an implicit widening conversion to type 'ptrdiff_t'",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 83,
+    "col": 60,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 84,
+    "col": 64,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 85,
+    "col": 64,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 89,
+    "col": 90,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 90,
+    "col": 88,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 134,
+    "col": 47,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 135,
+    "col": 47,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 155,
+    "col": 59,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 155,
+    "col": 65,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 156,
+    "col": 59,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 156,
+    "col": 65,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 157,
+    "col": 59,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 157,
+    "col": 64,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 158,
+    "col": 57,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 179,
+    "col": 27,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 179,
+    "col": 39,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 180,
+    "col": 37,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 199,
+    "col": 44,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 199,
+    "col": 45,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.cpp",
+    "line": 226,
+    "col": 59,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/common/Password.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/common/Result.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/common/Result.h",
+    "line": 5,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'Err' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/common/ThreadPool.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 2
+  },
+  {
+    "file": "src/common/ThreadPool.h",
+    "line": 18,
+    "col": 7,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'ThreadPool' defines a non-default destructor, a copy constructor and a copy assignment operator but does not define a move constructor or a move assignment operator",
+    "count": 2
+  },
+  {
+    "file": "src/main.cpp",
+    "line": 21,
+    "col": 5,
+    "check": "cppcoreguidelines-pro-type-vararg",
+    "message": "do not call c-style vararg functions",
+    "count": 1
+  },
+  {
+    "file": "src/main.cpp",
+    "line": 43,
+    "col": 29,
+    "check": "concurrency-mt-unsafe",
+    "message": "function is not thread safe",
+    "count": 1
+  },
+  {
+    "file": "src/main.cpp",
+    "line": 44,
+    "col": 29,
+    "check": "concurrency-mt-unsafe",
+    "message": "function is not thread safe",
+    "count": 1
+  },
+  {
+    "file": "src/main.cpp",
+    "line": 62,
+    "col": 22,
+    "check": "bugprone-unchecked-string-to-number-conversion,cert-err34-c",
+    "message": "'atoi' used to convert a string to an integer value, but function will not report conversion errors; consider using 'strtol' instead",
+    "count": 1
+  },
+  {
+    "file": "src/main.cpp",
+    "line": 68,
+    "col": 22,
+    "check": "bugprone-unchecked-string-to-number-conversion,cert-err34-c",
+    "message": "'atoi' used to convert a string to an integer value, but function will not report conversion errors; consider using 'strtol' instead",
+    "count": 1
+  },
+  {
+    "file": "src/model/Account.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/AuditLog.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/AuditLog.h",
+    "line": 15,
+    "col": 24,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'at' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Commodity.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Commodity.h",
+    "line": 16,
+    "col": 29,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'savedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Commodity.h",
+    "line": 22,
+    "col": 33,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'publishedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ComplaintTicket.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/ComplaintTicket.h",
+    "line": 8,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'TicketStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/ComplaintTicket.h",
+    "line": 18,
+    "col": 31,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'createdAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Conversation.h",
+    "line": 4,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Conversation.h",
+    "line": 12,
+    "col": 31,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'createdAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Conversation.h",
+    "line": 15,
+    "col": 35,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'lastMessageAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 3,
+    "col": 6,
+    "check": "performance-enum-size",
+    "message": "enum 'Role' uses a larger base type ('unsigned int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 6,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'ProductStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 8,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'ReservationStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 10,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'ReviewStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 13,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'ReviewType' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 15,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'OrderStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 17,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'EscrowStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 21,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'ReturnStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Enums.h",
+    "line": 24,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'MessageKind' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/EscrowRecord.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/EscrowRecord.h",
+    "line": 13,
+    "col": 28,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'heldAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/EscrowRecord.h",
+    "line": 14,
+    "col": 32,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'releasedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/EscrowRecord.h",
+    "line": 15,
+    "col": 32,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'refundedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Message.h",
+    "line": 4,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Message.h",
+    "line": 16,
+    "col": 28,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'sentAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Message.h",
+    "line": 27,
+    "col": 21,
+    "check": "performance-unnecessary-value-param",
+    "message": "parameter 'myContent' of type 'std::string' (aka 'basic_string<char>') is passed by value and only copied once; consider moving it to avoid unnecessary copies",
+    "count": 12
+  },
+  {
+    "file": "src/model/Notification.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Notification.h",
+    "line": 8,
+    "col": 12,
+    "check": "performance-enum-size",
+    "message": "enum 'NotificationType' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size",
+    "count": 12
+  },
+  {
+    "file": "src/model/Notification.h",
+    "line": 38,
+    "col": 24,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'at' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 23,
+    "col": 33,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'payDeadline' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 23,
+    "col": 43,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'paidAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 23,
+    "col": 56,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'shippedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 23,
+    "col": 70,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'receivedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 25,
+    "col": 69,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'buyer' of type 'Account' is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 27,
+    "col": 16,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/Order.h",
+    "line": 29,
+    "col": 21,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/Rating.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Rating.h",
+    "line": 15,
+    "col": 24,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'at' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 16,
+    "col": 31,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'createdAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 17,
+    "col": 33,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'confirmedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 24,
+    "col": 66,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'commodity' of type 'Commodity' is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 24,
+    "col": 85,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'purchaser' of type 'Account' is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 26,
+    "col": 16,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 28,
+    "col": 25,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 29,
+    "col": 22,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/Reservation.h",
+    "line": 30,
+    "col": 25,
+    "check": "bugprone-narrowing-conversions",
+    "message": "narrowing conversion from 'long long' to signed type 'int' is implementation-defined",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 25,
+    "col": 29,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'applyAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 25,
+    "col": 42,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'approveAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 25,
+    "col": 57,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'deliveredAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 25,
+    "col": 70,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'arrivedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReturnRequest.h",
+    "line": 25,
+    "col": 84,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'receivedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReviewApplication.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReviewApplication.h",
+    "line": 16,
+    "col": 31,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'createdAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ReviewApplication.h",
+    "line": 17,
+    "col": 32,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'reviewedAt' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/model/ScoreConfig.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/ViewRecord.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/model/ViewRecord.h",
+    "line": 12,
+    "col": 24,
+    "check": "readability-redundant-member-init",
+    "message": "initializer for member 'at' is redundant",
+    "count": 12
+  },
+  {
+    "file": "src/service/Activity.h",
+    "line": 5,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 6
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 14,
+    "col": 18,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 58,
+    "col": 57,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'name' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 58,
+    "col": 75,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'password' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 68,
+    "col": 46,
+    "check": "clang-analyzer-optin.core.EnumCastOutOfRange",
+    "message": "The value '3' provided to the cast expression is not in the valid range of values for 'Role'",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 75,
+    "col": 50,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'name' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 75,
+    "col": 68,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'password' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 98,
+    "col": 58,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'name' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 98,
+    "col": 76,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'password' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 118,
+    "col": 62,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'name' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.cpp",
+    "line": 118,
+    "col": 80,
+    "check": "performance-unnecessary-value-param",
+    "message": "the parameter 'password' of type 'std::string' (aka 'basic_string<char>') is copied for each invocation but only used as a const reference; consider making it a const reference",
+    "count": 1
+  },
+  {
+    "file": "src/service/AuthService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/service/MessageService.cpp",
+    "line": 113,
+    "col": 5,
+    "check": "readability-else-after-return",
+    "message": "do not use 'else' after 'return'",
+    "count": 1
+  },
+  {
+    "file": "src/service/MessageService.h",
+    "line": 5,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 4
+  },
+  {
+    "file": "src/service/ModerationService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/service/NotificationService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/service/ProductService.cpp",
+    "line": 242,
+    "col": 19,
+    "check": "performance-use-std-move",
+    "message": "'candidate' could be moved here",
+    "count": 1
+  },
+  {
+    "file": "src/service/ProductService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 4
+  },
+  {
+    "file": "src/service/RatingService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/service/ReturnService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 4
+  },
+  {
+    "file": "src/service/SearchService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 3
+  },
+  {
+    "file": "src/service/TimeoutSweeper.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 2
+  },
+  {
+    "file": "src/service/TimeoutSweeper.h",
+    "line": 20,
+    "col": 8,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'TimeoutSweeper' defines a destructor, a copy constructor and a copy assignment operator but does not define a move constructor or a move assignment operator",
+    "count": 1
+  },
+  {
+    "file": "src/service/TimeoutSweeper.h",
+    "line": 20,
+    "col": 8,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'TimeoutSweeper' defines a non-default destructor, a copy constructor and a copy assignment operator but does not define a move constructor or a move assignment operator",
+    "count": 1
+  },
+  {
+    "file": "src/service/TradeService.h",
+    "line": 2,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 4
+  },
+  {
+    "file": "src/store/Store.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 12
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 38,
+    "col": 37,
+    "check": "bugprone-implicit-widening-of-multiplication-result",
+    "message": "performing an implicit widening conversion to type 'const size_t' (aka 'const unsigned long long') of a multiplication performed in type 'int'",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 58,
+    "col": 8,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'ClientConnection' defines a non-default destructor but does not define a copy constructor, a copy assignment operator, a move constructor or a move assignment operator",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 379,
+    "col": 64,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 384,
+    "col": 50,
+    "check": "bugprone-signed-bitwise",
+    "message": "use of a signed integer operand with a binary bitwise operator",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 1370,
+    "col": 17,
+    "check": "concurrency-mt-unsafe",
+    "message": "function is not thread safe",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 1371,
+    "col": 21,
+    "check": "concurrency-mt-unsafe",
+    "message": "function is not thread safe",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 3781,
+    "col": 17,
+    "check": "clang-analyzer-optin.core.EnumCastOutOfRange",
+    "message": "The value '3' provided to the cast expression is not in the valid range of values for 'Role'",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4283,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4307,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4427,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4452,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4482,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4513,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4555,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4584,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4598,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4609,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4620,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4631,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4643,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4654,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4669,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4680,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4696,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4724,
+    "col": 29,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.cpp",
+    "line": 4728,
+    "col": 13,
+    "check": "performance-faster-string-find,performance-prefer-single-char-overloads",
+    "message": "'operator+=' called with a string literal consisting of a single character; consider using the more efficient overload accepting a character",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.h",
+    "line": 1,
+    "col": 1,
+    "check": "portability-avoid-pragma-once",
+    "message": "avoid 'pragma once' directive; use include guards instead",
+    "count": 2
+  },
+  {
+    "file": "src/ui/WebUI.h",
+    "line": 32,
+    "col": 8,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'WebUI' defines a destructor but does not define a copy constructor, a copy assignment operator, a move constructor or a move assignment operator",
+    "count": 1
+  },
+  {
+    "file": "src/ui/WebUI.h",
+    "line": 32,
+    "col": 8,
+    "check": "cppcoreguidelines-special-member-functions",
+    "message": "class 'WebUI' defines a non-default destructor but does not define a copy constructor, a copy assignment operator, a move constructor or a move assignment operator",
+    "count": 1
+  }
+]

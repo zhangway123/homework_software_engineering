@@ -15,6 +15,9 @@ struct SearchQuery {
     bool hasPriceRange = false;
     double minPrice = 0;                  // 闭区间下界
     double maxPrice = 0;                  // 闭区间上界；要求 min <= max
+    bool hasStatus = false;               // 是否按状态过滤
+    ProductStatus status = ProductStatus::Published;
+    bool soldOutOnly = false;             // status=soldout 的虚拟筛选
 };
 
 // 一条搜索结果（DTO，只返回副本）
@@ -24,23 +27,29 @@ struct SearchItem {
     std::string category;
     double price = 0;
     int remaining = 0;
+    ProductStatus status = ProductStatus::Published;
     bool soldOut = false;                 // Published 且 remaining == 0
     int sales30d = 0;                     // 近 30 天已完成订单件数
+    int views30d = 0;                     // 近 30 天去重 UV
+    double ratingAvg = 0;                 // 近 30 天评价均值（1~5）
+    int ratingCount = 0;
+
     double matchScore = 0;                // 0~100
+    double ratingScore = 0;               // 0~100，(avg-1)/4*100
+    double viewScore = 0;                 // 0~100，按候选集最大值归一化
     double salesScore = 0;                // 0~100，按候选集最大值归一化
-    double totalScore = 0;                // 0.8 * matchScore + 0.2 * salesScore
+    double totalScore = 0;                // 四项按 ScoreConfig 加权
 };
 
 struct SearchService {
     explicit SearchService(Store& store, Clock& clock) : store(store), clock(clock) {}
 
-    // 当前阶段只用匹配度与近 30 天销量排序：
-    //   匹配度：关键词命中标题记 100，只命中描述记 60，都没命中则不进结果；
-    //           关键词为空时统一记 100（相当于只按销量排序）。
-    //   销量：近 30 天 OrderStatus::Completed 的订单件数（Order::amount 求和），
-    //         按候选商品中的最大值归一化到 0~100。
-    //   权重：匹配度 0.8、销量 0.2。
-    // 只返回 Published 商品（含售罄），按总分降序；同分按近 30 天销量降序、商品 id 升序。
+    // 匹配度：关键词命中标题 100、只命中描述 60、未命中不返回；关键词为空记 100。
+    // 评价：近 30 天该商品评价均值；无评价取同分类均值；再线性映射到 0~100。
+    // 浏览量/销量：按候选集最大值归一化到 0~100。
+    // 权重来自 Store::scoreConfig（默认 0.5/0.2/0.1/0.2），损坏时回退默认。
+    // 只返回匹配状态过滤的商品；默认仅 Published（含售罄）。
+    // 排序：总分降序；同分按发布时间倒序；再按 id 升序。
     Result<std::vector<SearchItem>> search(const SearchQuery& query);
 
 private:

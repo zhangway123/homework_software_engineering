@@ -23,12 +23,12 @@ endif
 export TMP TEMP
 
 TARGET := build/app.exe
-SRCS   := src/main.cpp src/service/AuthService.cpp src/service/ProductService.cpp src/service/TradeService.cpp src/service/ReturnService.cpp src/service/SearchService.cpp src/service/MessageService.cpp src/service/TimeoutSweeper.cpp src/ui/WebUI.cpp
+SRCS   := src/main.cpp src/common/Password.cpp src/service/AuthService.cpp src/service/ProductService.cpp src/service/TradeService.cpp src/service/ReturnService.cpp src/service/SearchService.cpp src/service/MessageService.cpp src/service/ModerationService.cpp src/service/RatingService.cpp src/service/NotificationService.cpp src/service/TimeoutSweeper.cpp src/ui/WebUI.cpp
 OBJS   := $(SRCS:src/%.cpp=build/obj/%.o)
 DEPS   := $(OBJS:.o=.d)
 PORT   ?= 8080
 
-.PHONY: all run clean rebuild
+.PHONY: all run clean rebuild test
 
 all: $(TARGET)
 
@@ -43,6 +43,10 @@ build/obj/%.o: src/%.cpp
 
 run: $(TARGET)
 	./$(TARGET) $(PORT)
+
+# ReturnService 单元测试（GTest），详见 tests/Makefile
+test:
+	$(MAKE) -C tests test
 
 clean:
 	rm -rf build

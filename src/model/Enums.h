@@ -2,7 +2,8 @@
 
 enum Role : unsigned { Buyer = 1, Seller = 2, Admin = 4 };
 
-enum class ProductStatus { Draft, PendingReview, Published, OffShelf, Hidden };
+// 注意：保持既有数值不变（JSON/前端按数值映射）；新增状态追加在末尾。
+enum class ProductStatus { Draft, PendingReview, Published, OffShelf, Hidden, Rejected };
 
 enum class ReservationStatus {Pending, Confirmed, Completed, Cancelled};
 
@@ -15,7 +16,9 @@ enum class OrderStatus       { PendingPayment, Paid, Shipped, Completed, Closed 
 
 enum class EscrowStatus      { Held, Released, Refunded };
 
-enum class ReturnStatus      { Pending, Approved, Shipped, Delivered, Received, Refunded, Rejected, Closed };
+// Arrived 追加在末尾，表示管理员已确认退货快递送达（REQ-016），
+// 不改变既有 0~7 的数值，避免前端/测试映射失效。
+enum class ReturnStatus      { Pending, Approved, Shipped, Delivered, Received, Refunded, Rejected, Closed, Arrived };
 
 // TODO(REQ-006 消息)：在下面新增消息类型枚举，Message::kind 用它：
 enum class MessageKind       { Text, Image };

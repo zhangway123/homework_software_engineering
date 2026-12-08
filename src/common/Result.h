@@ -5,7 +5,8 @@
 enum class Err {
     Ok = 0, InvalidArg, Unauthorized, Forbidden, NotFound,
     InvalidState, VersionConflict, OutOfStock,
-    DuplicateReservation, Locked, LimitExceeded, Expired
+    DuplicateReservation, Locked, LimitExceeded, Expired,
+    InsufficientBalance
 };
 
 //这是 非静态数据成员声明 + 默认成员初始化器（default member initializer, NSDMI）。

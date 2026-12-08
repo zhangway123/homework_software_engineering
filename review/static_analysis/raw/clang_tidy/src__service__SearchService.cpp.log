@@ -1,0 +1,211 @@
+C:\Users\14691\Desktop\homework\oi\software\src\service\SearchService.h:2:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    2 | #pragma once
+      | ^
+src\common/Clock.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\common/Clock.h:4:7: warning: class 'Clock' defines a default destructor but does not define a copy constructor, a copy assignment operator, a move constructor or a move assignment operator [cppcoreguidelines-special-member-functions]
+    4 | class Clock {
+      |       ^
+src\common/Result.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\common/Result.h:5:12: warning: enum 'Err' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    5 | enum class Err {
+      |            ^
+src\model/AuditLog.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/AuditLog.h:15:24: warning: initializer for member 'at' is redundant [readability-redundant-member-init]
+   15 |     Clock::TimePoint at{};
+      |                        ^~
+src\model/Commodity.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/Commodity.h:16:29: warning: initializer for member 'savedAt' is redundant [readability-redundant-member-init]
+   16 |     Clock::TimePoint savedAt{};
+      |                             ^~
+src\model/Commodity.h:22:33: warning: initializer for member 'publishedAt' is redundant [readability-redundant-member-init]
+   22 |     Clock::TimePoint publishedAt{};
+      |                                 ^~
+src\model/ComplaintTicket.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/ComplaintTicket.h:8:12: warning: enum 'TicketStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    8 | enum class TicketStatus { Pending, Processing, Closed };
+      |            ^
+src\model/ComplaintTicket.h:18:31: warning: initializer for member 'createdAt' is redundant [readability-redundant-member-init]
+   18 |     Clock::TimePoint createdAt{};
+      |                               ^~
+src\model/Conversation.h:4:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    4 | #pragma once
+      | ^
+src\model/Conversation.h:12:31: warning: initializer for member 'createdAt' is redundant [readability-redundant-member-init]
+   12 |     Clock::TimePoint createdAt{};
+      |                               ^~
+src\model/Conversation.h:15:35: warning: initializer for member 'lastMessageAt' is redundant [readability-redundant-member-init]
+   15 |     Clock::TimePoint lastMessageAt{};
+      |                                   ^~
+src\model/Enums.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/Enums.h:3:6: warning: enum 'Role' uses a larger base type ('unsigned int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    3 | enum Role : unsigned { Buyer = 1, Seller = 2, Admin = 4 };
+      |      ^
+src\model/Enums.h:6:12: warning: enum 'ProductStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    6 | enum class ProductStatus { Draft, PendingReview, Published, OffShelf, Hidden, Rejected };
+      |            ^
+src\model/Enums.h:8:12: warning: enum 'ReservationStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    8 | enum class ReservationStatus {Pending, Confirmed, Completed, Cancelled};
+      |            ^
+src\model/Enums.h:10:12: warning: enum 'ReviewStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   10 | enum class ReviewStatus      { Pending, Approved, Rejected };
+      |            ^
+src\model/Enums.h:13:12: warning: enum 'ReviewType' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   13 | enum class ReviewType        { Create, Modify };
+      |            ^
+src\model/Enums.h:15:12: warning: enum 'OrderStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   15 | enum class OrderStatus       { PendingPayment, Paid, Shipped, Completed, Closed , Returned};
+      |            ^
+src\model/Enums.h:17:12: warning: enum 'EscrowStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   17 | enum class EscrowStatus      { Held, Released, Refunded };
+      |            ^
+src\model/Enums.h:21:12: warning: enum 'ReturnStatus' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   21 | enum class ReturnStatus      { Pending, Approved, Shipped, Delivered, Received, Refunded, Rejected, Closed, Arrived };
+      |            ^
+src\model/Enums.h:24:12: warning: enum 'MessageKind' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+   24 | enum class MessageKind       { Text, Image };
+      |            ^
+src\model/EscrowRecord.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/EscrowRecord.h:13:28: warning: initializer for member 'heldAt' is redundant [readability-redundant-member-init]
+   13 |     Clock::TimePoint heldAt{};
+      |                            ^~
+src\model/EscrowRecord.h:14:32: warning: initializer for member 'releasedAt' is redundant [readability-redundant-member-init]
+   14 |     Clock::TimePoint releasedAt{};
+      |                                ^~
+src\model/EscrowRecord.h:15:32: warning: initializer for member 'refundedAt' is redundant [readability-redundant-member-init]
+   15 |     Clock::TimePoint refundedAt{};
+      |                                ^~
+src\model/Message.h:4:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    4 | #pragma once
+      | ^
+src\model/Message.h:16:28: warning: initializer for member 'sentAt' is redundant [readability-redundant-member-init]
+   16 |     Clock::TimePoint sentAt{};
+      |                            ^~
+src\model/Message.h:27:21: warning: parameter 'myContent' of type 'std::string' (aka 'basic_string<char>') is passed by value and only copied once; consider moving it to avoid unnecessary copies [performance-unnecessary-value-param]
+    6 |         m.content = myContent;
+      |                     ^        
+      |                     std::move( )
+src\model/Notification.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/Notification.h:8:12: warning: enum 'NotificationType' uses a larger base type ('int', size: 4 bytes) than necessary for its value set, consider using 'std::uint8_t' (1 byte) as the base type to reduce its size [performance-enum-size]
+    8 | enum class NotificationType {
+      |            ^
+src\model/Notification.h:38:24: warning: initializer for member 'at' is redundant [readability-redundant-member-init]
+   38 |     Clock::TimePoint at{};
+      |                        ^~
+src\model/Order.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/Order.h:23:33: warning: initializer for member 'payDeadline' is redundant [readability-redundant-member-init]
+   23 |     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
+      |                                 ^~
+src\model/Order.h:23:43: warning: initializer for member 'paidAt' is redundant [readability-redundant-member-init]
+   23 |     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
+      |                                           ^~
+src\model/Order.h:23:56: warning: initializer for member 'shippedAt' is redundant [readability-redundant-member-init]
+   23 |     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
+      |                                                        ^~
+src\model/Order.h:23:70: warning: initializer for member 'receivedAt' is redundant [readability-redundant-member-init]
+   23 |     Clock::TimePoint payDeadline{}, paidAt{}, shippedAt{}, receivedAt{};
+      |                                                                      ^~
+src\model/Order.h:25:69: warning: the parameter 'buyer' of type 'Account' is copied for each invocation but only used as a const reference; consider making it a const reference [performance-unnecessary-value-param]
+   25 |     static Order create(long long orderId, Reservation res, Account buyer){
+      |                                                                     ^
+      |                                                             const  &
+src\model/Order.h:27:16: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   27 |         o.id = orderId;
+      |                ^
+src\model/Order.h:29:21: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   29 |         o.buyerId = buyer.id;
+      |                     ^
+src\model/Rating.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/Rating.h:15:24: warning: initializer for member 'at' is redundant [readability-redundant-member-init]
+   15 |     Clock::TimePoint at{};
+      |                        ^~
+src\model/ReturnRequest.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/ReturnRequest.h:25:29: warning: initializer for member 'applyAt' is redundant [readability-redundant-member-init]
+   25 |     Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
+      |                             ^~
+src\model/ReturnRequest.h:25:42: warning: initializer for member 'approveAt' is redundant [readability-redundant-member-init]
+   25 |     Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
+      |                                          ^~
+src\model/ReturnRequest.h:25:57: warning: initializer for member 'deliveredAt' is redundant [readability-redundant-member-init]
+   25 |     Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
+      |                                                         ^~
+src\model/ReturnRequest.h:25:70: warning: initializer for member 'arrivedAt' is redundant [readability-redundant-member-init]
+   25 |     Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
+      |                                                                      ^~
+src\model/ReturnRequest.h:25:84: warning: initializer for member 'receivedAt' is redundant [readability-redundant-member-init]
+   25 |     Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
+      |                                                                                    ^~
+src\model/ReviewApplication.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/ReviewApplication.h:16:31: warning: initializer for member 'createdAt' is redundant [readability-redundant-member-init]
+   16 |     Clock::TimePoint createdAt{};
+      |                               ^~
+src\model/ReviewApplication.h:17:32: warning: initializer for member 'reviewedAt' is redundant [readability-redundant-member-init]
+   17 |     Clock::TimePoint reviewedAt{};
+      |                                ^~
+src\model/ScoreConfig.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/ViewRecord.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model/ViewRecord.h:12:24: warning: initializer for member 'at' is redundant [readability-redundant-member-init]
+   12 |     Clock::TimePoint at{};
+      |                        ^~
+src\model\Account.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model\Reservation.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^
+src\model\Reservation.h:16:31: warning: initializer for member 'createdAt' is redundant [readability-redundant-member-init]
+   16 |     Clock::TimePoint createdAt{};
+      |                               ^~
+src\model\Reservation.h:17:33: warning: initializer for member 'confirmedAt' is redundant [readability-redundant-member-init]
+   17 |     Clock::TimePoint confirmedAt{};
+      |                                 ^~
+src\model\Reservation.h:24:66: warning: the parameter 'commodity' of type 'Commodity' is copied for each invocation but only used as a const reference; consider making it a const reference [performance-unnecessary-value-param]
+   24 |     static Reservation create(long long reservationId, Commodity commodity, Account purchaser, int amount){
+      |                                                                  ^
+      |                                                        const    &
+src\model\Reservation.h:24:85: warning: the parameter 'purchaser' of type 'Account' is copied for each invocation but only used as a const reference; consider making it a const reference [performance-unnecessary-value-param]
+   24 |     static Reservation create(long long reservationId, Commodity commodity, Account purchaser, int amount){
+      |                                                                                     ^
+      |                                                                             const  &
+src\model\Reservation.h:26:16: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   26 |         r.id = reservationId;
+      |                ^
+src\model\Reservation.h:28:25: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   28 |         r.purchaserId = purchaser.id;
+      |                         ^
+src\model\Reservation.h:29:22: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   29 |         r.sellerId = commodity.sellerId;
+      |                      ^
+src\model\Reservation.h:30:25: warning: narrowing conversion from 'long long' to signed type 'int' is implementation-defined [bugprone-narrowing-conversions]
+   30 |         r.commodityId = commodity.id;
+      |                         ^
+src\store/Store.h:1:1: warning: avoid 'pragma once' directive; use include guards instead [portability-avoid-pragma-once]
+    1 | #pragma once
+      | ^

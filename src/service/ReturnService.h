@@ -30,14 +30,19 @@ struct ReturnService {
         const std::string& trackingNo = ""
     );
 
+    // 管理员确认快递已送达（REQ-016）
+    Status confirmArrival(long long adminId, long long returnRequestId);
+
     // 卖家确认收到退货，平台把托管货款退还给买家并结束交易（REQ-016）
     Status confirmReceived(long long sellerId, long long returnRequestId);
 
-    // 扫描并关闭审核通过后 7 天内未寄回的退货申请（REQ-016），
-    // 返回本次发生状态变更的记录数
+    // 扫描并关闭审核通过后 7 天内未寄回的退货申请（REQ-016）
     int sweepTimeouts();
 
-    // 只读查询，供 UI 展示（返回副本，按 id 升序）
+    // 按账号可见性过滤（REQ-017）
+    std::vector<ReturnRequest> listReturnsFor(long long accountId);
+
+    // 内部/管理员全量视图
     std::vector<ReturnRequest> listReturns();
 
 private:

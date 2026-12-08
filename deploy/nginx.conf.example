@@ -1,0 +1,35 @@
+# HTTPS 反向代理示例（REQ-017 / D-021）
+#
+# 应用本身只监听 127.0.0.1 明文端口（便于本地调试），
+# 对外部署时由 Nginx/Caddy 终止 TLS，浏览器到服务端全链路使用 HTTPS。
+#
+# 启动应用时设置 OI_HTTPS=1，让会话 Cookie 带上 Secure 标记：
+#   OI_HTTPS=1 ./build/app.exe 8080
+
+server {
+    listen 80;
+    server_name _;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name _;
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}

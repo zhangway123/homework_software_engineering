@@ -18,7 +18,8 @@ struct Reservation{
 
     ReservationStatus status;
 
-
+    // 乐观锁版本号（REQ-019）：取消/确认/付款时校验旧页面版本
+    long long version = 0;
 
     static Reservation create(long long reservationId, Commodity commodity, Account purchaser, int amount){
         Reservation r;

@@ -1,0 +1,333 @@
+\documentclass[UTF8,a4paper,zihao=-4]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\usepackage{graphicx}
+\graphicspath{{fig/}}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{tikz}
+\usepackage{amsmath}
+\newtheorem{theorem}{\indent 定理}[section]
+\newtheorem{lemma}[theorem]{\indent 引理}
+\newtheorem{proposition}[theorem]{\indent 命题}
+\newtheorem{corollary}[theorem]{\indent 推论}
+\newtheorem{definition}{\indent 定义}[section]
+\newtheorem{example}{\indent 例}[section]
+\newtheorem{remark}{\indent 注}[section]
+\newenvironment{solution}{\begin{proof}[\indent\bf 解]}{\end{proof}}
+\renewcommand{\proofname}{\indent\bf 证明}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% ===== 代码框：C++ 语法高亮 + 自动换行 + 便于复制 =====
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\tcbuselibrary{listings,breakable}
+
+\definecolor{codebg}{HTML}{F7F8FA}      % 代码框底色
+\definecolor{codeframe}{HTML}{CBD2DA}   % 代码框边线
+\definecolor{codekw}{HTML}{0B57D0}      % 关键字
+\definecolor{codecmt}{HTML}{2E7D32}     % 注释
+\definecolor{codestr}{HTML}{A31515}     % 字符串
+
+\lstdefinestyle{cppstyle}{
+  language=C++,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecmt}\itshape,
+  stringstyle=\color{codestr},
+  numberstyle=\ttfamily\scriptsize\color{gray},
+  showstringspaces=false,       % 不在空格处显示占位符，复制时不带多余字符
+  keepspaces=true,              % 保留原始缩进
+  columns=fullflexible,         % 自然字距，复制出来不会带多余空白
+  basewidth=0.5em,
+  breaklines=true,              % 超宽自动换行
+  breakatwhitespace=false,      % 长标识符/注释也可断行
+  breakindent=0pt,
+  postbreak=\mbox{\textcolor{gray}{$\hookrightarrow$}\space}, % 换行续行标记
+  tabsize=4,
+  upquote=true,                 % 引号保持直引号，复制后仍是 C++ 合法字符
+  extendedchars=false,          % 交给 xeCJK 处理中文注释
+  aboveskip=0pt, belowskip=0pt,
+  frame=none, xleftmargin=0pt, xrightmargin=0pt,
+}
+
+% 用法：\begin{cppcode}{标题} ... \end{cppcode}
+%       \begin{cppcode}[额外选项]{标题} ... \end{cppcode}
+% 可选参数可覆盖任意 tcolorbox 设置，例如 numbers=left 加行号
+% 超长行自动换行，续行以左边的 ↪ 标记；从 PDF 复制代码时按该标记合并即可
+\newtcblisting{cppcode}[2][]{
+  enhanced,
+  breakable,
+  listing only,
+  listing options={style=cppstyle},
+  colback=codebg,
+  colframe=codeframe,
+  boxrule=0.4pt,
+  arc=1.5mm,
+  left=8pt, right=8pt, top=5pt, bottom=5pt,
+  colbacktitle=codeframe!30!white,
+  coltitle=black,
+  fonttitle=\ttfamily\small\bfseries,
+  title={#2},
+  #1
+}
+
+\setlength{\tabcolsep}{4pt}
+
+\tikzset{
+  proc/.style={rectangle, rounded corners, draw=black!65, fill=blue!5,
+    align=center, text width=2.8cm, minimum height=0.8cm, font=\small, inner sep=3pt},
+  procw/.style={proc, text width=3.4cm},
+  dec/.style={diamond, draw=black!65, fill=orange!12, align=center,
+    aspect=2.6, font=\small, inner sep=1pt},
+  arr/.style={-{Latex[length=2mm]}, thick, draw=black!70},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1pt}
+}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue
+}
+
+\setlist[itemize]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+\setlist[enumerate]{leftmargin=2em,itemsep=0.2em,topsep=0.3em}
+
+\title{实验四：软件实现}
+\author{241840078 张惠泽}
+\date{2026 年 11月 12 日}
+
+\begin{document}
+
+\maketitle
+
+% ===== 摘要（与标题同在第一页） =====
+\begin{abstract}
+123
+\end{abstract}
+
+% ===== 目录页 =====
+\newpage
+\tableofcontents
+\newpage
+
+
+
+
+
+
+
+\section{软件分析}
+
+\subsection{使用静态分析工具分析}
+
+使用的静态分析工具：clang-tidy ， cppcheck ， GCC `-fanalyzer`
+
+运行结果：原始结果储存在/review/static\_analysis 文件夹下，经过ai整理分析的结果保存在 /review/static\_analysis\_report.md 文件中
+
+静态分析工具发现的主要问题如下：
+
+
+\subsubsection{订单(Order) / 预约(Reservation) 类中的id 类型错误:} 
+
+  \begin{cppcode}{Order.h} 
+    struct Order{
+      int id;
+      int reservationId;
+      int buyerId;
+      int sellerId;
+      int commodityId;
+
+      double commodityPrice;
+      int amount;
+
+      double totalPrice;
+
+      OrderStatus status;
+    } 
+  \end{cppcode}
+
+  属于是人工代码的 type error，应该是 long long 类型，而不是 int 类型。\\
+
+\subsubsection{聚合模型成员缺少默认初始化：}
+\begin{cppcode}{static analysis report} 
+[src/model/Order.h](../src/model/Order.h#L7-L18) | id(7)、reservationId(8)、buyerId(9)、sellerId(10)、commodityId(11)、commodityPrice(13)、amount(14)、totalPrice(16)、status(18)
+\end{cppcode}
+
+这个问题也在 其他类中 出现，并在大语言模型分析中同样被发现，只不过后者只
+分析了真正导致业务逻辑错误的地方，而对其他初始化视而不见。对没有构造函数的成员变量初始化是必要的。
+\subsubsection{金额 / 数量 中 double -> int 的强制类型转换:}
+  \begin{cppcode}{static analysis report} 
+    [src/ui/WebUI.cpp:4008](../src/ui/WebUI.cpp#L4008) | `static_cast<int>(amount)
+    [src/ui/WebUI.cpp:3860](../src/ui/WebUI.cpp#L3860)、[3918](../src/ui/WebUI.cpp#L3918) | `static_cast<int>(remaining)` 
+  \end{cppcode}
+  容易发现，在ui/WebUI.cpp 中，存在对 double -> int 的强制类型转换，可能会导致精度丢失。
+  比如，当用户输入12.34时，经过强制类型转换后，变成了12。\\
+
+\subsection{使用大语言模型分析}
+对于实验一中的requirements.md文件，并对照其中的一个一个REQ进行分析，并手搓
+具体的软件测试用例肯定是一个令人头疼的事情，所以不妨将这一部分交给coding agent
+来分析，并构造用例来测试。测试部分在下一章的软件测试部分中会提及。
+
+本次采用的coding agent 是 基于 deepseek llm 的 claude code（简单说就是使用了
+deepseek api 的 Claude code），主要查看动态运行时中，软件本身的功能是否存在漏洞，使用的prompt 在prompt.md文件中，
+该prompt 具体分析了requirements.md文件中的每一个REQ是否被正确的完成，以及查看软件
+实现中具体的缺陷。下面是几个具体的例子：
+
+\begin{enumerate}
+  \item | D-005 | P1 | CONFIRMED | `Commodity` 价格/余量未初始化，可发布出 `remaining=284439362` 的商品 | REQ-001/011/013 |
+  \item | D-002 | P1 | CONFIRMED | 密码明文存储、明文比较 | REQ-017 |
+  \item | D-003 | P1 | CONFIRMED | 多个只读接口无需登录，泄露跨用户与未公开商品数据 | REQ-004/017/025 |
+\end{enumerate}
+
+由于主要的业务逻辑是我自己手写的，所以不免会出现一些所有人类都会犯的错误：
+D-005 这个问题，是我在原来的Commodity类的静态工厂方法中，
+让Commodity c进行了默认初始化：
+\begin{cppcode}{Commodity::create}
+static Commodity create(long long myId, long long mySellerId){
+    Commodity c;                 // 默认初始化
+    c.id = myId;
+    c.sellerId = mySellerId;
+    c.status = ProductStatus::Draft;
+    return c;
+}
+\end{cppcode}
+
+而结构体里的字段大致是：
+\begin{cppcode}{Commodity::create}
+std::string title, description, category;  
+double price;                              
+int remaining;                             
+ProductStatus status;                     
+Clock::TimePoint savedAt{};               
+\end{cppcode}
+这些变量中，std::string 有构造函数，会变成空串；
+savedAt{} 有默认成员初始化器，会是 0；
+double price、int remaining 是内建标量，没有任何初始化，值是不确定的。
+
+至于D-002问题，是由于我单纯为了实现的方便，就在数据库中存储了明文密码，而没有进行加密处理，导致了安全性问题。
+
+最后是D-003问题：我的本意是通过浏览器软件中的cookie来进行登录验证，但是
+由于我不擅长网络编程，所以这一部分交给了coding agent来实现，
+于是coding agent忽略了登录验证的部分，而我在人工核验代码的时候也没有发现这个问题，
+最终就导致了安全性问题。
+
+
+\subsection{使用形式化工具分析：}
+
+\subsubsection{什么是形式化工具？}
+在计算机科学和软件工程领域，形式化方法是基于严格的数学基础，
+通过采用数学逻辑证明来对计算机软硬件系统进行建模、规约、分析、推理和验证，
+是用于保证计算机软硬件系统正确性以及安全性的一种重要方法。
+
+形式化方法使用数学及逻辑证明的手段对计算机系统进行建模、规约、分析、推理，其主要涵盖以下几个研究方向：定理证明、形式模型、形式语义与形式建模、形式规约、形式验证技术。
+
+形式化方法最初应用在硬件上，验证硬件的正确性，后面逐渐应用到软件编程中，能够在软件中找到软件的错误，验证软件的安全可靠。
+
+\subsubsection{形式化工具的数学建模方法}
+
+以本次实验使用的ESBMC为例，ESBMC是一个基于C/C++的符号执行模型检查器，其数学建模是一个多阶段的自动化转换过程，核心管道如下：
+
+源代码 → AST → GOTO程序 → 符号执行/SSA → SMT公式 → 求解器 → 模型
+引用自\url{https://zhuanlan.zhihu.com/p/630138638}
+
+ESBMC 对可建模的密码模块未发现反例；
+服务层受工具抽象库限制（抽象 STL 模型规模爆炸）未能完成验证。
+\section{软件测试}
+
+\subsection{单元测试与覆盖率分析}
+
+使用coding agent 抓取了之前coding agent 分析的时候自动构建的测试用例并进行改进：
+针对ReturnService（ReturnService.cpp/.h）用 GTest 重写为完整的单元测试套件；
+
+用例设计覆盖了等价类划分、状态转换、判定/条件覆盖和边界值：订单状态矩阵、五种进行中退货状态的重复申请、角色位掩码、未知/缺失的订单/买家/托管记录、Held 与 Released 两条退款路径、卖家余额不足、7 天期限的 7d 与 7d+1s 边界，以及审计日志、通知接收者和版本号等副作用断言。
+\subsubsection{覆盖率分析}
+
+\begin{cppcode}{results of coverage analysis}
+[==========] 49 tests from 1 test suite ran.
+[  PASSED  ] 49 tests.
+Lines executed:99.57% of 233
+Branches executed:99.55% of 446
+\end{cppcode}
+达到“覆盖率 80\% 以上或用例 10 条以上”两项要求。
+
+\subsection{集成测试}
+
+\subsection{模糊测试}
+AFL++会将测试用例进行变异并作为输入交给目标程序，
+当这个测试用例能够触发新的路径时，就会被保存并进一步变异测试。
+
+下面是一个具体的玩具例子：
+\begin{cppcode}{target.c}
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    char buf[3];
+    if (fread(buf, 1, 3, stdin) != 3) return 0;
+
+    if (buf[0] == 'A') {
+        if (buf[1] == 'B') {
+            if (buf[2] == 'C') {
+                abort();   // 模拟漏洞：只有输入 "ABC" 才崩溃
+            }
+        }
+    }
+    return 0;
+}
+\end{cppcode}
+
+输入一个初始种子：“xxx”，AFL++ 大致会这样工作：
+
+\begin{enumerate}
+  \item 程序执行时，插桩代码会记录它走了哪些代码边。
+输入 "xxx" 不满足 buf[0]=='A'，所以只走到第一个判断就返回。AFL++ 记录下这条路径。
+  \item AFL++ 对种子 "xxx" 做变异，比如把第一个字节改成 'A'，得到 "Axx"。
+程序这次进入了：
+if (buf[0] == 'A') { ... }
+这个分支内部。这是一条新路径，AFL++ 认为这个输入“有趣”，于是把 "Axx" 加入队列，作为后续变异的种子。
+  \item 继续变异出 "ABx"
+  \item 继续变异出 "ABC"，这次触发了 abort()，程序崩溃。AFL++ 记录下这个输入，并把它保存到输出目录中。
+\end{enumerate}
+
+
+
+
+
+
+\subsection{持续集成 (CI) 配置}
+
+
+
+\section{软件修复}
+\subsection{未作初始化的修复工作}
+该问题发现来源:静态分析的问题2，大语言模型分析的问题1
+
+修改方法：
+
+找出没有构造函数且应该初始化的成员变量，并对其进行初始化：
+
+
+
+\subsection{防御性编程和代码鲁棒性不充分}
+
+该问题发现来源：大语言模型分析的问题2，3
+
+修改方法：
+
+
+\subsection{强制类型转换导致的精度丢失}
+
+该问题发现来源：静态分析的问题3
+
+
+
+
+
+\end{document}

@@ -1,0 +1,67 @@
+Checking src\main.cpp ...
+src\model\Reservation.h:8:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::id' has no initializer.
+src\model\Reservation.h:9:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::sellerId' has no initializer.
+src\model\Reservation.h:10:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::purchaserId' has no initializer.
+src\model\Reservation.h:11:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::commodityId' has no initializer.
+src\model\Reservation.h:13:12: warning: uninitMemberVarNoCtor: Member variable 'Reservation::commodityPrice' has no initializer.
+src\model\Reservation.h:14:9: warning: uninitMemberVarNoCtor: Member variable 'Reservation::amount' has no initializer.
+src\model\Reservation.h:19:23: warning: uninitMemberVarNoCtor: Member variable 'Reservation::status' has no initializer.
+src\model\Order.h:7:9: warning: uninitMemberVarNoCtor: Member variable 'Order::id' has no initializer.
+src\model\Order.h:8:9: warning: uninitMemberVarNoCtor: Member variable 'Order::reservationId' has no initializer.
+src\model\Order.h:9:9: warning: uninitMemberVarNoCtor: Member variable 'Order::buyerId' has no initializer.
+src\model\Order.h:10:9: warning: uninitMemberVarNoCtor: Member variable 'Order::sellerId' has no initializer.
+src\model\Order.h:11:9: warning: uninitMemberVarNoCtor: Member variable 'Order::commodityId' has no initializer.
+src\model\Order.h:13:12: warning: uninitMemberVarNoCtor: Member variable 'Order::commodityPrice' has no initializer.
+src\model\Order.h:14:9: warning: uninitMemberVarNoCtor: Member variable 'Order::amount' has no initializer.
+src\model\Order.h:16:12: warning: uninitMemberVarNoCtor: Member variable 'Order::totalPrice' has no initializer.
+src\model\Order.h:18:17: warning: uninitMemberVarNoCtor: Member variable 'Order::status' has no initializer.
+src\model\EscrowRecord.h:10:15: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::id' has no initializer.
+src\model\EscrowRecord.h:10:19: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::orderId' has no initializer.
+src\model\EscrowRecord.h:11:12: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::amount' has no initializer.
+src\model\EscrowRecord.h:12:18: warning: uninitMemberVarNoCtor: Member variable 'EscrowRecord::status' has no initializer.
+src\model\ReturnRequest.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::id' has no initializer.
+src\model\ReturnRequest.h:12:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::orderId' has no initializer.
+src\model\ReturnRequest.h:13:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::buyerId' has no initializer.
+src\model\ReturnRequest.h:14:15: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::sellerId' has no initializer.
+src\model\ReturnRequest.h:20:18: warning: uninitMemberVarNoCtor: Member variable 'ReturnRequest::status' has no initializer.
+src\model\Conversation.h:8:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::id' has no initializer.
+src\model\Conversation.h:9:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::productId' has no initializer.
+src\model\Conversation.h:10:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::buyerId' has no initializer.
+src\model\Conversation.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'Conversation::sellerId' has no initializer.
+src\model\Message.h:11:15: warning: uninitMemberVarNoCtor: Member variable 'Message::id' has no initializer.
+src\model\Message.h:12:15: warning: uninitMemberVarNoCtor: Member variable 'Message::conversationId' has no initializer.
+src\model\Message.h:13:15: warning: uninitMemberVarNoCtor: Member variable 'Message::senderId' has no initializer.
+src\model\Message.h:14:17: warning: uninitMemberVarNoCtor: Member variable 'Message::kind' has no initializer.
+src\ui\WebUI.h:125:19: warning: uninitMemberVarNoCtor: Member variable 'RegisteredAccount::id' has no initializer.
+src\service\AuthService.h:16:23: warning: threadsafety-unsafe-call: login is MT-unsafe
+1/13 files checked 0% done
+Checking src\common\Password.cpp ...
+src\common\Password.cpp:33:5: warning: uninitMemberVar: Member variable 'Sha256::buffer_' is not initialized in the constructor.
+src\common\Password.cpp:175:18: warning: threadsafety-threadsafety: Local static variable: hex
+2/13 files checked 4% done
+Checking src\service\AuthService.cpp ...
+src\service\AuthService.cpp:75:32: warning: threadsafety-unsafe-call: login is MT-unsafe
+3/13 files checked 6% done
+Checking src\service\MessageService.cpp ...
+4/13 files checked 10% done
+Checking src\service\ModerationService.cpp ...
+5/13 files checked 12% done
+Checking src\service\NotificationService.cpp ...
+6/13 files checked 13% done
+Checking src\service\ProductService.cpp ...
+7/13 files checked 20% done
+Checking src\service\RatingService.cpp ...
+8/13 files checked 21% done
+Checking src\service\ReturnService.cpp ...
+9/13 files checked 26% done
+Checking src\service\SearchService.cpp ...
+10/13 files checked 28% done
+Checking src\service\TimeoutSweeper.cpp ...
+11/13 files checked 29% done
+Checking src\service\TradeService.cpp ...
+12/13 files checked 36% done
+Checking src\ui\WebUI.cpp ...
+Checking src\ui\WebUI.cpp: _WIN32=_WIN32...
+src\ui\WebUI.cpp:3727:37: warning: threadsafety-unsafe-call: login is MT-unsafe
+src\ui\WebUI.cpp:380:18: warning: threadsafety-threadsafety: Local static variable: hex
+13/13 files checked 100% done

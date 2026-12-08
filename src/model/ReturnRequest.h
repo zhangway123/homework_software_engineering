@@ -19,7 +19,10 @@ struct ReturnRequest {
 
     ReturnStatus status;
 
-    Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, receivedAt{};
+    // 乐观锁版本号（REQ-019）
+    long long version = 0;
+
+    Clock::TimePoint applyAt{}, approveAt{}, deliveredAt{}, arrivedAt{}, receivedAt{};
 
     static ReturnRequest create(long long myId, const Order& order, const std::string& myReason) {
         ReturnRequest r;

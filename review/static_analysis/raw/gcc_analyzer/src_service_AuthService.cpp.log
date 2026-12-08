@@ -1,0 +1,55 @@
+In file included from D:/msys64/mingw64/include/c++/14.2.0/x86_64-w64-mingw32/bits/c++allocator.h:33,
+                 from D:/msys64/mingw64/include/c++/14.2.0/bits/allocator.h:46,
+                 from D:/msys64/mingw64/include/c++/14.2.0/string:43,
+                 from src/common/Result.h:2,
+                 from src/service/AuthService.h:3,
+                 from src/service/AuthService.cpp:1:
+In member function 'constexpr std::__new_allocator<_Tp>::size_type std::__new_allocator<_Tp>::_M_max_size() const [with _Tp = std::__detail::_Hash_node_base*]',
+    inlined from '_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = std::__detail::_Hash_node_base*]' at D:/msys64/mingw64/include/c++/14.2.0/bits/new_allocator.h:134:46:
+D:/msys64/mingw64/include/c++/14.2.0/bits/new_allocator.h:233:57: warning: leak of '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' [CWE-401] [-Wanalyzer-malloc-leak]
+  233 |         return std::size_t(__PTRDIFF_MAX__) / sizeof(_Tp);
+      |                                                         ^
+  '_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = std::__detail::_Hash_node_base*]': event 1
+    |
+    |  134 |         if (__builtin_expect(__n > this->_M_max_size(), false))
+    |      |                                                     ^
+    |      |                                                     |
+    |      |                                                     (1) inlined call to 'std::__new_allocator<std::__detail::_Hash_node_base*>::_M_max_size' from 'std::__new_allocator<std::__detail::_Hash_node_base*>::allocate'
+    |
+    +--> 'constexpr std::__new_allocator<_Tp>::size_type std::__new_allocator<_Tp>::_M_max_size() const [with _Tp = std::__detail::_Hash_node_base*]': event 2
+           |
+           |  233 |         return std::size_t(__PTRDIFF_MAX__) / sizeof(_Tp);
+           |      |                                                         ^
+           |      |                                                         |
+           |      |                                                         (2) '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' leaks here
+           |
+D:/msys64/mingw64/include/c++/14.2.0/bits/new_allocator.h:233:57: warning: leak of '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' [CWE-401] [-Wanalyzer-malloc-leak]
+  '_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = std::__detail::_Hash_node_base*]': event 1
+    |
+    |  134 |         if (__builtin_expect(__n > this->_M_max_size(), false))
+    |      |                                                     ^
+    |      |                                                     |
+    |      |                                                     (1) inlined call to 'std::__new_allocator<std::__detail::_Hash_node_base*>::_M_max_size' from 'std::__new_allocator<std::__detail::_Hash_node_base*>::allocate'
+    |
+    +--> 'constexpr std::__new_allocator<_Tp>::size_type std::__new_allocator<_Tp>::_M_max_size() const [with _Tp = std::__detail::_Hash_node_base*]': event 2
+           |
+           |  233 |         return std::size_t(__PTRDIFF_MAX__) / sizeof(_Tp);
+           |      |                                                         ^
+           |      |                                                         |
+           |      |                                                         (2) '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' leaks here
+           |
+D:/msys64/mingw64/include/c++/14.2.0/bits/new_allocator.h:233:57: warning: leak of '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' [CWE-401] [-Wanalyzer-malloc-leak]
+  '_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = std::__detail::_Hash_node_base*]': event 1
+    |
+    |  134 |         if (__builtin_expect(__n > this->_M_max_size(), false))
+    |      |                                                     ^
+    |      |                                                     |
+    |      |                                                     (1) inlined call to 'std::__new_allocator<std::__detail::_Hash_node_base*>::_M_max_size' from 'std::__new_allocator<std::__detail::_Hash_node_base*>::allocate'
+    |
+    +--> 'constexpr std::__new_allocator<_Tp>::size_type std::__new_allocator<_Tp>::_M_max_size() const [with _Tp = std::__detail::_Hash_node_base*]': event 2
+           |
+           |  233 |         return std::size_t(__PTRDIFF_MAX__) / sizeof(_Tp);
+           |      |                                                         ^
+           |      |                                                         |
+           |      |                                                         (2) '__alloc.std::__new_allocator<std::__detail::_Hash_node_base*>::allocate(__n, 0)' leaks here
+           |

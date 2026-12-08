@@ -1,0 +1,82 @@
+name: C++ CI
+
+# 任意分支的 push / PR 都自动运行；也支持在 Actions 页面手动触发
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Build & run unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          g++ --version | head -1
+          make --version | head -1
+
+      # GoogleTest 1.14.0 在 CI 中从官方源码编译，避免依赖发行版包版本差异
+      - name: Cache GoogleTest build
+        id: gtest-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/googletest-1.14.0
+          key: googletest-1.14.0-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Build GoogleTest 1.14.0
+        if: steps.gtest-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o googletest.tar.gz \
+            https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz
+          tar -xzf googletest.tar.gz
+          cd googletest-1.14.0
+          mkdir -p lib
+          g++ -std=c++17 -O2 -Igoogletest/include -Igoogletest \
+            -c googletest/src/gtest-all.cc -o lib/gtest-all.o
+          g++ -std=c++17 -O2 -Igoogletest/include -Igoogletest \
+            -c googletest/src/gtest_main.cc -o lib/gtest_main.o
+          ar rcs lib/libgtest.a lib/gtest-all.o
+          ar rcs lib/libgtest_main.a lib/gtest_main.o
+          test -f lib/libgtest.a
+          test -f lib/libgtest_main.a
+
+      - name: Run all unit tests
+        working-directory: tests
+        run: make test GTEST_DIR="$RUNNER_TEMP/googletest-1.14.0"
+
+      # 覆盖率作为质量门禁：低于 80% 时 CI 失败
+      - name: Coverage gate (line coverage >= 80%)
+        working-directory: tests
+        run: |
+          set -euo pipefail
+          make coverage GTEST_DIR="$RUNNER_TEMP/googletest-1.14.0" | tee coverage.log
+          coverage=$(grep -A4 "File '.*ReturnService.cpp'" coverage.log \
+            | grep -o 'Lines executed:[0-9.]*' | head -1 | cut -d: -f2)
+          echo "ReturnService.cpp line coverage: ${coverage}%"
+          awk -v coverage="$coverage" \
+            'BEGIN { exit (coverage >= 80 ? 0 : 1) }'
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-gcov
+          path: |
+            tests/coverage.log
+            tests/ReturnService.cpp.gcov
+          if-no-files-found: ignore

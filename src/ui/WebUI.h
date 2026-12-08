@@ -1,7 +1,10 @@
 #pragma once
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include "common/ThreadPool.h"
 
 struct AuthService;
 struct ProductService;
@@ -10,6 +13,10 @@ struct ReturnService;
 struct SearchService;
 struct SearchQuery;
 struct MessageService;
+struct RatingService;
+struct ModerationService;
+struct NotificationService;
+struct ScoreConfig;
 
 // 一次 HTTP 响应需要携带的内容：JSON 正文 + 可选的 Set-Cookie
 struct WebReply {
@@ -18,83 +25,100 @@ struct WebReply {
 };
 
 // 一个极简的本地 Web 界面，用于手工测试注册、商品与审核流程。
-// 职责与 ConsoleUI 一致：只负责收输入、调 Service、展示 Result，
-// 业务规则（用户名唯一、审核状态机等）仍由 Service 层决定。
+// 职责与 ConsoleUI 一致：只负责收输入、调 Service、展示 Result。
 //
 // 登录后 UI 会种一个 HttpOnly 的会话 Cookie，页面上的卖家 / 管理员身份
 // 全部由服务端会话推导，前端不再手填 id。
-//
-// 使用方式：main 里构造后调用 run()，浏览器打开 http://127.0.0.1:<port>/
 struct WebUI {
     explicit WebUI(AuthService& authService, ProductService& productService,
                    TradeService& tradeService, ReturnService& returnService,
-                   SearchService& searchService, MessageService& messageService,
-                   unsigned short port = 8080);
+                   SearchService& searchService, RatingService& ratingService,
+                   ModerationService& moderationService,
+                   NotificationService& notificationService,
+                   MessageService& messageService,
+                   unsigned short port = 8080, unsigned threadCount = 0);
+    ~WebUI();  // 停线程池：先 join worker，再让成员析构
 
-    // 启动 HTTP 服务并阻塞（按 Ctrl+C 退出）
     void run();
 
-    // 以下方法拆出来，方便单独调试接口
-    std::string registrationPage() const;                       // GET /
-    std::string productPage() const;                            // GET /products
-    std::string ordersPage() const;                             // GET /orders
-    std::string sellerPage() const;                             // GET /seller
-    std::string adminPage() const;                              // GET /admin
-    std::string messagesPage() const;                           // GET /messages
-    std::string accountPage() const;                            // GET /account
-    std::string opPage() const;                                 // GET /op?op=&id=
-    WebReply handleRegister(const std::string& body);           // POST /api/register
-    WebReply handleLogin(const std::string& body);              // POST /api/login
-    WebReply handleLogout(const std::string& cookieHeader);     // POST /api/logout
-    std::string registeredUsersJson() const;                    // GET /api/users
+    // 页面
+    std::string registrationPage() const;
+    std::string helpPage() const;
+    std::string productPage() const;
+    std::string ordersPage() const;
+    std::string sellerPage() const;
+    std::string adminPage() const;
+    std::string messagesPage() const;
+    std::string accountPage() const;
+    std::string opPage() const;
 
-    std::string meJson(const std::string& cookieHeader);        // GET /api/me
-    // 从 Cookie 头解析会话；未登录返回 0（serveOne 用它确定当前用户）
+    WebReply handleRegister(const std::string& body);
+    WebReply handleLogin(const std::string& body);
+    WebReply handleLogout(const std::string& cookieHeader);
+
+    std::string meJson(const std::string& cookieHeader);
     long long sessionAccount(const std::string& cookieHeader) const;
-    std::string handleCreateAccount(const std::string& body);   // POST /api/dev/account
-    std::string handleRecharge(const std::string& body, long long accountId);  // POST /api/account/recharge
-    std::string handleAddProduct(long long accountId);          // POST /api/products
+
+    // 后台建号（仅管理员，D-001）
+    std::string handleCreateAccount(const std::string& body, long long accountId);
+    std::string handleRecharge(const std::string& body, long long accountId);
+    std::string handleAddProduct(long long accountId);
     std::string handleSaveDraft(const std::string& body, long long accountId);
     std::string handleSubmitReview(const std::string& body, long long accountId);
+    std::string handleSubmitModification(const std::string& body, long long accountId);
     std::string handleReview(const std::string& body, long long accountId);
     std::string handleRemoveFromShelf(const std::string& body, long long accountId);
+    std::string handleHideProduct(const std::string& body, long long accountId);
+    std::string handleRestoreProduct(const std::string& body, long long accountId);
+
     std::string handleReserve(const std::string& body, long long accountId);
     std::string handleCancelReservation(const std::string& body, long long accountId);
     std::string handleConfirmReservation(const std::string& body, long long accountId);
     std::string handleBuy(const std::string& body, long long accountId);
-
-    // 发货 / 确认收货（REQ-015）
     std::string handleShip(const std::string& body, long long accountId);
     std::string handleConfirmReceipt(const std::string& body, long long accountId);
+    std::string handleResolveOrder(const std::string& body, long long accountId);
 
-    // 退货流程（REQ-016）：申请 -> 管理员审核 -> 寄回填单号 -> 卖家确认收到
     std::string handleReturnApply(const std::string& body, long long accountId);
     std::string handleReturnReview(const std::string& body, long long accountId);
     std::string handleReturnDelivered(const std::string& body, long long accountId);
+    std::string handleReturnArrival(const std::string& body, long long accountId);
     std::string handleReturnReceived(const std::string& body, long long accountId);
 
-    // ---- 消息 / 会话（REQ-006） ----
-    // POST /api/conversations  body {"productId": N} -> {"ok":true,"conversationId":N}
+    // 消息 / 会话（REQ-006）
     std::string handleOpenConversation(const std::string& body, long long accountId);
-    // POST /api/messages  body {"conversationId":N,"kind":"text","content":"..."}
     std::string handleSendMessage(const std::string& body, long long accountId);
-    // GET /api/conversations
     std::string conversationsJson(long long accountId);
-    // GET /api/messages?conversationId=N
     std::string messagesJson(long long conversationId, long long accountId);
 
-    // 搜索（REQ-011 / REQ-013）：GET /api/search?keyword=&category=&minPrice=&maxPrice=
-    //   -> SearchService::search(SearchQuery)
-    //   返回 {"ok":true,"items":[{productId,title,category,price,remaining,soldOut,
-    //         sales30d,matchScore,salesScore,totalScore}]}
-    std::string searchJson(const SearchQuery& query);
+    // 搜索（REQ-011 / REQ-013）
+    std::string searchJson(const SearchQuery& query, long long accountId);
 
-    std::string productsJson();                                 // GET /api/products
-    std::string reviewsJson();                                  // GET /api/reviews
-    std::string reservationsJson();                             // GET /api/reservations
-    std::string ordersJson();                                   // GET /api/orders
-    std::string returnsJson();                                  // GET /api/returns
-    std::string escrowJson();                                   // GET /api/escrow
+    // 评价 / 浏览 / 权重（REQ-011）
+    std::string handleRate(const std::string& body, long long accountId);
+    std::string handleView(const std::string& body, long long accountId);
+    std::string scoreConfigJson();
+    std::string handleSetScoreConfig(const std::string& body, long long accountId);
+
+    // 举报工单与管理员查看私信（REQ-005）
+    std::string handleCreateTicket(const std::string& body, long long accountId);
+    std::string ticketsJson(long long accountId);
+    std::string moderationConversationJson(long long ticketId, long long accountId);
+    std::string handleCloseTicket(const std::string& body, long long accountId);
+
+    // 通知与审计（REQ-008/009/.../017）
+    std::string notificationsJson(long long accountId);
+    std::string handleMarkNotificationsRead(long long accountId);
+    std::string auditJson(long long accountId);
+
+    // 按账号可见性过滤的只读列表（REQ-017 / REQ-025）
+    std::string productsJson(long long accountId);
+    std::string reviewsJson(long long accountId);
+    std::string reservationsJson(long long accountId);
+    std::string ordersJson(long long accountId);
+    std::string returnsJson(long long accountId);
+    std::string escrowJson(long long accountId);
+    std::string registeredUsersJson(long long accountId);
 
 private:
     struct RegisteredAccount {
@@ -110,10 +134,19 @@ private:
     TradeService& trades;
     ReturnService& returns;
     SearchService& search;
+    RatingService& ratings;
+    ModerationService& moderation;
+    NotificationService& notifications;
     MessageService& messages;
     unsigned short port;
-    // 本会话内成功注册的账号，仅用于页面右侧列表展示；不直接访问 Store
+    bool demoMode_ = false;     // OI_DEMO=1 才允许自助充值
+    bool secureCookie_ = false; // OI_HTTPS=1 时给 Cookie 加 Secure
+
     std::vector<RegisteredAccount> registered;
-    // sid -> accountId；仅内存保存，进程退出即失效
     std::unordered_map<std::string, long long> sessions;
+
+    mutable std::mutex uiMutex;
+
+    // 必须【最后声明】：成员逆序析构，worker 先 join，再释放 sessions / registered。
+    ThreadPool pool;
 };

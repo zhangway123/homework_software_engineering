@@ -84,6 +84,9 @@ int main() {
     CHECK(returns.confirmDelivered(1, rid2, "SF999").ok());
     CHECK(store.returnRequests[rid2].status == ReturnStatus::Delivered);
     CHECK(store.returnRequests[rid2].trackingNo == "SF999");
+    // 管理员确认快递送达后才能由卖家确认收到（REQ-016）
+    CHECK(returns.confirmArrival(3, rid2).ok());
+    CHECK(store.returnRequests[rid2].status == ReturnStatus::Arrived);
 
     // 别的卖家不能替卖家确认
     CHECK(returns.confirmReceived(1, rid2).code == Err::Forbidden);
@@ -117,6 +120,7 @@ int main() {
     long long rid3 = returns2.apply(1, orderId2).value;
     CHECK(returns2.review(3, rid3).ok());
     CHECK(returns2.confirmDelivered(1, rid3, "YT1").ok());
+    CHECK(returns2.confirmArrival(3, rid3).ok());
     CHECK(returns2.confirmReceived(2, rid3).ok());
     CHECK(store2.accounts[2].balance == 0);            // 从卖家余额扣回
     CHECK(store2.accounts[1].balance == 1000);
