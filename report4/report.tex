@@ -239,6 +239,110 @@ double price、int remaining 是内建标量，没有任何初始化，值是不
 
 ESBMC 对可建模的密码模块未发现反例；
 服务层受工具抽象库限制（抽象 STL 模型规模爆炸）未能完成验证。
+
+\subsection{评估分析工具}
+
+
+
+\subsubsection{各工具报告缺陷的真实性}
+
+
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+工具 & 报告数 & 确认缺陷 & 潜在风险 & 误报 & 建议优化 \\
+\midrule
+clang-tidy 23.1.6 & 156 & 8 & 1 & 69 & 78 \\
+cppcheck 2.22.0 & 75 & 0 & 35 & 1 & 39 \\
+cppcheck threadsafety & 5 & 0 & 0 & 5 & 0 \\
+g++ 14.2 \texttt{-fanalyzer} & 7 & 0 & 0 & 7 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+\textbf{LLM}：共检出 25 条，判断llm误报与否主要取决于
+人工审核，经审核后判断：其中 24 条 都是TRUE POSITIVE的缺陷（有源码行号或 HTTP 复现）。
+（剩余一条不是false positive，但是不做处理）
+
+\subsubsection{典型缺陷的检出情况}
+
+从项目中选取 7 类实际存在、可复现的缺陷作评估，
+各工具检出情况如下：
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}
+                    >{\raggedright\arraybackslash}p{2.3cm}
+                    >{\raggedright\arraybackslash}p{2.3cm}
+                    >{\raggedright\arraybackslash}p{2.3cm}
+                    >{\raggedright\arraybackslash}p{4.2cm}@{}}
+\toprule
+缺陷 & clang-tidy & cppcheck & -fanalyzer & LLM \\
+\midrule
+聚合成员未初始化 & 否 & 是 & 否 & 是 \\
+\texttt{long long} 主键窄化为 \texttt{int} & 是 & 否 & 否 & 否 \\
+\texttt{double} 越界/精度强转 & 否 & 否 & 否 & 人工复核发现 \\
+\texttt{atoi} 未检查转换 & 是 & 否 & 否 & 否 \\
+口令明文存储/比较 & 否 & 否 & 否 & 是 \\
+只读接口未鉴权 & 否 & 否 & 否 & 是 \\
+匿名创建管理员 & 否 & 否 & 否 & 是 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+结论：静态工具擅长机械性、类型级问题，
+但对鉴权、口令、业务流程等语义缺陷的检测能力有限；
+
+\subsubsection{误报率与原因分析}
+
+\begin{table}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+工具 & 报告数 & 误报数 & 误报率 \\
+\midrule
+clang-tidy & 156 & 69 & 44.2\% \\
+cppcheck & 75 & 1 & 1.3\% \\
+cppcheck threadsafety & 5 & 5 & 100\% \\
+g++ -fanalyzer & 7 & 7 & 100\% \\
+LLM 分析 & 25 & 0 & 0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+误报主要来自四类原因：
+
+\begin{enumerate}
+  \item \textbf{缺少项目上下文}
+  \item \textbf{规则粒度与整型提升}
+  \item \textbf{平台/库建模不足}
+  \item \textbf{代码复杂度}
+\end{enumerate}
+
+综合来看：cppcheck 在“未初始化成员”上精度高，
+clang-tidy 在类型窄化和输入转换上有效但噪声大，
+LLM 对语义缺陷覆盖最好。
+
+
+\subsection{对比分析工具能力}
+
+形式化工具适用于单一模块的缺陷检测，不适用于大规模项目或者使用stl库特别频繁的项目中，因为它的效率较低，运行速度慢；
+
+coding agent 对项目分析较为全面仔细；
+
+静态分析工具分析对一些强制类型转换和预处理分析较为缜密，但是由于报错没有最终抽象为一些高层的，有统计意义的分析，最好还是结合coding agent一起使用。
+
+根据实验结果，在类似项目中推荐使用coding agent 进行分析。
 \section{软件测试}
 
 \subsection{单元测试与覆盖率分析}
@@ -247,6 +351,44 @@ ESBMC 对可建模的密码模块未发现反例；
 针对ReturnService（ReturnService.cpp/.h）用 GTest 重写为完整的单元测试套件；
 
 用例设计覆盖了等价类划分、状态转换、判定/条件覆盖和边界值：订单状态矩阵、五种进行中退货状态的重复申请、角色位掩码、未知/缺失的订单/买家/托管记录、Held 与 Released 两条退款路径、卖家余额不足、7 天期限的 7d 与 7d+1s 边界，以及审计日志、通知接收者和版本号等副作用断言。
+例子：
+
+\begin{cppcode}{return\_service\_test}
+TEST_F(ReturnServiceTest, ApplyCreatesPendingRequestForPaidOrder) {
+    const long long orderId = addOrder(OrderStatus::Paid);
+
+    const auto result = service.apply(kBuyer, orderId, "质量问题");
+
+    ASSERT_TRUE(result.ok()) << result.msg;
+    const ReturnRequest& r = store.returnRequests.at(result.value);
+    EXPECT_EQ(r.orderId, orderId);
+    EXPECT_EQ(r.buyerId, kBuyer);
+    EXPECT_EQ(r.sellerId, kSeller);
+    EXPECT_EQ(r.reason, "质量问题");
+    EXPECT_EQ(r.status, ReturnStatus::Pending);
+    EXPECT_EQ(r.version, 0);
+    EXPECT_EQ(r.applyAt, clock.now());
+
+    EXPECT_EQ(auditCount("return_apply"), 1);
+    const AuditLog* log = findAudit("return_apply");
+    ASSERT_NE(log, nullptr);
+    EXPECT_EQ(log->actorId, kBuyer);
+    EXPECT_EQ(log->targetId, result.value);
+    EXPECT_EQ(notificationCount(kSeller, NotificationType::ReturnApplied), 1);
+}
+\end{cppcode}
+这个例子主要测试ReturnService::apply() 是否按照预期完成：
+
+首先，它先预先创建了买家kBuyer，卖家kSeller和管理员kAdmin，然后通过addOrder(OrderStatus::Paid)
+创建一笔状态为 Paid 的订单；
+
+之后，这个测试尝试调用 ReturnService::apply() 方法，传入买家 kBuyer、订单 ID 和退货原因 "质量问题"。
+并验证：result.ok() 是否为真值等一系列断言来判断这个例子是否被正常运行；
+当预期输出与实际输出不一致时（即断言产生了不应该的失败），会返回错误信息。
+幸运的是，本次用例是ok且passed的。
+
+
+
 \subsubsection{覆盖率分析}
 
 \begin{cppcode}{results of coverage analysis}
@@ -258,6 +400,36 @@ Branches executed:99.55% of 446
 达到“覆盖率 80\% 以上或用例 10 条以上”两项要求。
 
 \subsection{集成测试}
+
+\subsubsection{测试目的与测试对象}
+
+测试目的：验证已完成单元测试的服务模块在组合后，数据、状态流转和副作用
+（余额、托管、通知、审计）是否仍然正确，重点发现接口不匹配、状态不同步和权限边界问题。
+
+测试对象：系统的服务层，主要涉及software/src/service中的内容。
+
+\subsubsection{测试环境、工具与方法}
+
+测试环境为 Windows 11 + MSYS2 MinGW g++ 14.2.0，C++17；
+
+测试工具为 GoogleTest 1.14.0，使用 Make 构建。
+
+测试方法为\textbf{自底向上集成}：
+使用真实的 \texttt{Store} 和 \texttt{FakeClock} 
+（真实的lock依赖于std::chrono::system\_clock::now();不容易做测试；
+fakeclock 可以自由地调整now()接口所提供的时间） 按依赖顺序进行组合单元测试。
+本次集成测试所包含的场景有：审核与搜索，交易与排序，售后退款，消息与举报。
+
+
+\subsubsection{测试结果与分析}
+
+执行 \texttt{make -C tests integration}，输出：
+
+\begin{cppcode}{集成测试运行结果}
+[==========] 4 tests from 1 test suite ran. (1071 ms total)
+[  PASSED  ] 4 tests.
+\end{cppcode}
+
 
 \subsection{模糊测试}
 AFL++会将测试用例进行变异并作为输入交给目标程序，
@@ -296,14 +468,65 @@ if (buf[0] == 'A') { ... }
   \item 继续变异出 "ABC"，这次触发了 abort()，程序崩溃。AFL++ 记录下这个输入，并把它保存到输出目录中。
 \end{enumerate}
 
+由于afl++ 需要 docker ，为了偷懒即可使用Sanitizer，也是差不多的效果：
 
 
+\subsubsection{模糊探测}
+coding agent 构造并发送了 10000多个 畸形 HTTP 请求，
+虽然均未崩溃，但是返回错误了 JSON。这说明存在bug，仍然需要进一步地探测和复现。
 
+\subsubsection{在本项目中复现崩溃}
+以下是ai复现的几个崩溃：（崩溃直接的构造方式为直接构造报头发送请求，和真实情况（使用浏览器）有所不同）
 
+崩溃的原因主要是vibe coding 出的 webui.cpp 对 static\_cast<template> 函数一方面对模板使用比较放肆，
+另一方面对异常处理不够充分。
+
+例如：
+
+\begin{cppcode}{WebUI.cpp}
+double conversationId = 0;
+const bool valid = it != params.end() && parseNumber(it->second, conversationId);
+const std::string json = valid
+    ? ui.messagesJson(static_cast<long long>(conversationId), accountId)
+    : errorJson("missing conversationId", ...);
+\end{cppcode}
+
+一旦valid = true（parseNumber 函数的代码鲁棒性不够），把大于long long范围的
+数字（UB）直接传给了 static\_cast<long long>()，就会触发崩溃。
+
+修复方法：在 \texttt{WebUI.cpp} 中新增受检转换 \texttt{checkedInt()} 和
+\texttt{checkedLongLong()}，要求数值有限、无小数且在目标类型范围内；
+查询参数 \texttt{conversationId}/\texttt{ticketId}、创建账号的 \texttt{role}
+和评价的 \texttt{score} 全部改用受检转换，越界时返回参数错误（\texttt{code=1}），
+不再执行越界的 \texttt{static\_cast}。
+
+\begin{cppcode}{修复后的转换}
+bool checkedLongLong(double v, long long& out) {
+    if (!std::isfinite(v) || std::trunc(v) != v) return false;
+    if (v < -9007199254740992.0 || v > 9007199254740992.0) return false;
+    out = static_cast<long long>(v);
+    return true;
+}
+long long conversationId = 0;
+const bool valid = it != params.end() &&
+                   parseNumber(it->second, value) &&
+                   checkedLongLong(value, conversationId);
+\end{cppcode}
+
+复测：同样的 4 个崩溃用例在陷阱构建下均返回
+\texttt{\{"ok":false,"code":1\}}，服务保持存活；49 个单元测试、4 个集成测试
+和 30 项端到端检查全部通过，重新执行 10543 个畸形 HTTP 请求也未再崩溃。
 
 \subsection{持续集成 (CI) 配置}
 
+配置完成，在software/.github/workflow/ci.yml 中可以看见具体配置
 
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.8\textwidth]{fig/ci.png}
+    \caption{ci示例图片}
+    \label{fig:example}
+\end{figure}
 
 \section{软件修复}
 \subsection{未作初始化的修复工作}
@@ -311,9 +534,17 @@ if (buf[0] == 'A') { ... }
 
 修改方法：
 
-找出没有构造函数且应该初始化的成员变量，并对其进行初始化：
+\begin{cppcode}{修改前 / 修改后}
+// 修改前
+double price;
+int remaining;                     // 未初始化
+c.status = ProductStatus::Draft;   // price/remaining 未赋值
 
-
+// 修改后
+double price = 0;
+int remaining = 0;
+c.price = 0; c.remaining = 0;      // 显式清零
+\end{cppcode}
 
 \subsection{防御性编程和代码鲁棒性不充分}
 
@@ -321,12 +552,36 @@ if (buf[0] == 'A') { ... }
 
 修改方法：
 
+\begin{cppcode}{修改前 / 修改后}
+// 修改前
+Account::create(id, role, name, password);   // 明文存储
+if (account.password != password) fail();    // 明文比较
+// 读接口不登录也返回数据
+
+// 修改后
+Account::create(id, role, name, hashPassword(password));  // PBKDF2
+if (!verifyPassword(password, account.passwordHash)) fail();
+long long uid = sessionAccount(request.cookie);  // 身份只信会话
+if (uid == 0) return 401;                        // 未登录拒绝
+\end{cppcode}
 
 \subsection{强制类型转换导致的精度丢失}
 
 该问题发现来源：静态分析的问题3
 
+修改方法：
 
+\begin{cppcode}{修改前 / 修改后}
+// 修改前
+double changedPrice = 12.5;
+confirmReservation(..., static_cast<int>(changedPrice));  // 12.5 -> 12
+saveDraft(..., static_cast<int>(remaining));              // 12.34 -> 12
+
+// 修改后
+double changedPrice = 12.5;                               // 保持 12.5
+confirmReservation(..., changedPrice);
+if (!jsonIntField(body, "remaining", remaining)) return InvalidArg;
+\end{cppcode}
 
 
 

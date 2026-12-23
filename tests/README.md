@@ -175,7 +175,51 @@ make test GTEST_DIR=/path/to/googletest-1.14.0
 make coverage GTEST_DIR=/path/to/googletest-1.14.0
 ```
 
-## 8. 局限
+## 8. 集成测试（9 个模块）
+
+集成方式为**自底向上**：各服务已完成单元测试，这里用真实的 `Store` 和
+`FakeClock` 将它们按依赖顺序组合，不使用 mock/stub，验证跨模块的数据契约
+和状态流转。源码见 [integration_test.cpp](integration_test.cpp)。
+
+覆盖模块：`AuthService`、`ProductService`、`TradeService`、`ReturnService`、
+`SearchService`、`MessageService`、`RatingService`、`ModerationService`、
+`NotificationService`（共 9 个，满足“至少 5 个模块”）。
+
+| 场景 | 模块组合 | 验证点 |
+|---|---|---|
+| 审核门禁与搜索可见性 | Auth + Product + Search | 草稿、待审核不可搜索；审核通过后可搜索；分类过滤 |
+| 交易完成驱动评价与排序 | Auth + Product + Trade + Rating + Search | 预约→付款→发货→收货；评价、浏览、销量进入 `totalScore` |
+| 售后退款与通知 | Auth + Product + Trade + Return + Notification | 收货后退货；卖家余额扣回、买家退款；通知与审计权限 |
+| 消息与举报工单 | Auth + Product + Message + Moderation + Notification | 会话幂等；工单复用会话；管理员只读查看并留痕 |
+
+```bash
+cd tests
+make integration
+```
+
+结果：**4 个场景全部通过**，CI 中在单元测试之后执行
+`make integration`。
+
+## 9. 崩溃用例复现与修复验证（附加）
+
+用 `-fsanitize=float-cast-overflow -fsanitize-undefined-trap-on-error`
+构建项目，可把“越界 double → 整型”的未定义行为变成 Illegal instruction。
+
+修复前（`--expect crash`）四个用例均崩溃，退出码 3221225501；
+修复后（默认 `--expect alive`）应返回 `code=1` 且服务存活：
+
+```bash
+make sanitize-build     # 生成 build/san/app_float_trap.exe（Windows）
+python crash_repro.py --exe build/san/app_float_trap.exe --case conv
+# result: server alive
+# response: {"ok":false,"code":1,"msg":"invalid conversationId"}
+```
+
+可选用例：`conv`、`ticket`、`role`、`score`。
+修复内容：`WebUI.cpp` 新增 `checkedInt()`/`checkedLongLong()`，查询参数、
+`role`、`score` 在转换前检查有限性、整数性与范围。
+
+## 10. 局限
 
 - 本套件是服务层单元测试，不覆盖 `WebUI.cpp` 的 HTTP 路由与 JSON 解析；
   这部分仍由 `build/e2e.sh` 负责。

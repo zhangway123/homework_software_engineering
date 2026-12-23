@@ -27,8 +27,16 @@ struct AuthService{
 
     // 充值：actorId 用于审计；权限策略由 UI 层决定
     Status recharge(long long actorId, long long targetId, double amount);
+    
+    ReadyState readReadyState() const {
+        std::lock_guard<std::mutex> lock(
+            store.mutexLock
+        );
 
+        return store.readyState;
+    }
 private:
+    
     Store& store;
     Clock& clock;
 };

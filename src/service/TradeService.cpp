@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <string>
 
@@ -148,7 +149,7 @@ Result<long long> TradeService::cancelReservation(long long buyerId, long long r
 Result<long long> TradeService::confirmReservation(
     long long sellerId,
     long long reservationId,
-    int changedPrice,
+    double changedPrice,
     long long expectedVersion
 ) {
     std::lock_guard<std::mutex> lock(store.mutexLock);
@@ -175,8 +176,9 @@ Result<long long> TradeService::confirmReservation(
 
     // 前端校验不可信，服务端仍需独立校验（REQ-017）
     if (changedPrice != -1) {
-        if (changedPrice <= 0)
-            return Result<long long>::fail(Err::InvalidArg, "changed price must be positive");
+        if (!std::isfinite(changedPrice) || changedPrice <= 0)
+            return Result<long long>::fail(
+                Err::InvalidArg, "changed price must be a positive finite number");
         r.commodityPrice = changedPrice;
     }
 

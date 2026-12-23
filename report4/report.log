@@ -1,4 +1,4 @@
-This is XeTeX, Version 3.141592653-2.6-0.999996 (TeX Live 2024) (preloaded format=xelatex 2024.10.2)  8 DEC 2026 15:39
+This is XeTeX, Version 3.141592653-2.6-0.999996 (TeX Live 2024) (preloaded format=xelatex 2024.10.2)  8 DEC 2026 22:55
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -1023,12 +1023,49 @@ LaTeX Font Warning: Font shape `TU/FangSong(0)/m/it' undefined
 \openout6 = `report.listing'.
 
  (./report.listing) [5]
+Overfull \hbox (15.46448pt too wide) in paragraph at lines 282--299
+ [][] 
+ []
+
+
+LaTeX Warning: `h' float specifier changed to `ht'.
+
+[6]
+\openout6 = `report.listing'.
+
+ (./report.listing) [7]
+\openout6 = `report.listing'.
+
+ (./report.listing) [8]
+\openout6 = `report.listing'.
+
+
+
+LaTeX Font Warning: Font shape `TU/FangSong(0)/b/n' undefined
+(Font)              using `TU/FangSong(0)/m/n' instead on input line 431.
+
+(./report.listing)
+\openout6 = `report.listing'.
+
+ (./report.listing) [9]
+\openout6 = `report.listing'.
+
+ (./report.listing) [10]
+\openout6 = `report.listing'.
+
+ (./report.listing)
+File: fig/ci.png Graphic file (type bmp)
+<fig/ci.png>
+ [11]
 \openout6 = `report.listing'.
 
  (./report.listing)
 \openout6 = `report.listing'.
 
- (./report.listing) [6] [7] [8] (./report.aux)
+ (./report.listing)
+\openout6 = `report.listing'.
+
+ (./report.listing) [12] [13] (./report.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2022/08/05>
@@ -1042,15 +1079,15 @@ LaTeX Font Warning: Size substitutions with differences
 LaTeX Font Warning: Some font shapes were not available, defaults substituted.
 
 Package rerunfilecheck Info: File `report.out' has not changed.
-(rerunfilecheck)             Checksum: 3F2B60B0FC4CA0C66E1DABE6FFBCC19B;2758.
+(rerunfilecheck)             Checksum: 4717EEA65013200974290872B9ADA82D;4066.
  ) 
 Here is how much of TeX's memory you used:
- 35898 strings out of 474773
- 811228 string characters out of 5761289
- 2023842 words of memory out of 5000000
- 57445 multiletter control sequences out of 15000+600000
- 567693 words of font info for 108 fonts, out of 8000000 for 9000
+ 36150 strings out of 474773
+ 816832 string characters out of 5761289
+ 2101842 words of memory out of 5000000
+ 57679 multiletter control sequences out of 15000+600000
+ 567701 words of font info for 109 fonts, out of 8000000 for 9000
  1348 hyphenation exceptions out of 8191
- 93i,6n,97p,464b,1352s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 93i,10n,97p,464b,1352s stack positions out of 10000i,1000n,20000p,200000b,200000s
 
-Output written on report.pdf (8 pages).
+Output written on report.pdf (13 pages).

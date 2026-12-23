@@ -21,10 +21,17 @@
 #include <unordered_map>
 #include <vector>
 
+struct ReadyState {
+    bool storageReady = true;
+    bool initialized = false;
+};
+
 struct Store{
     std::mutex mutexLock;
     long long nextId = 1;
     long long newId() {return nextId ++;};
+
+    ReadyState readyState;
 
     std::unordered_map<std::string, long long> usernameIndex;  // 唯一性用
 

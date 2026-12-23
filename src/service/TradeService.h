@@ -17,11 +17,11 @@ struct TradeService {
     Result<long long> cancelReservation(long long buyerId, long long reservationId,
                                         long long expectedVersion = -1);
 
-    // 卖家确认预约，可同时调整价格（REQ-014）
+    // 卖家确认预约，可同时调整价格（REQ-014）；changedPrice 用 double 保留金额小数
     Result<long long> confirmReservation(
         long long sellerId,
         long long reservationId,
-        int changedPrice = -1,
+        double changedPrice = -1,
         long long expectedVersion = -1
     );
 

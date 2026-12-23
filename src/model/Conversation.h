@@ -5,10 +5,10 @@
 #include "common/Clock.h"
 
 struct Conversation {
-    long long id;
-    long long productId;   // 会话围绕的商品
-    long long buyerId;     // 买家 Account::id
-    long long sellerId;    // 卖家 Account::id，由商品推导，不能由前端传入
+    long long id = 0;
+    long long productId = 0;   // 会话围绕的商品
+    long long buyerId = 0;     // 买家 Account::id
+    long long sellerId = 0;    // 卖家 Account::id，由商品推导，不能由前端传入
     Clock::TimePoint createdAt{};
 //       // 可选：最后一条消息时间。想做“最近会话排前面”就加；
 //       // 不加的话 listConversations 只能按 id / createdAt 排序。

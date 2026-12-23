@@ -7,9 +7,9 @@
 
 struct EscrowRecord {
 
-    long long id, orderId;
-    double amount;
-    EscrowStatus status;
+    long long id = 0, orderId = 0;
+    double amount = 0;
+    EscrowStatus status = EscrowStatus::Held;
     Clock::TimePoint heldAt{};
     Clock::TimePoint releasedAt{};
     Clock::TimePoint refundedAt{};

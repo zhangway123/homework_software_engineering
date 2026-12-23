@@ -8,16 +8,16 @@
 // 买家发起 -> 管理员审核 -> 买家在 7 天内寄回并提供快递单号
 // -> 卖家确认收到 -> 平台把托管货款退还给买家
 struct ReturnRequest {
-    long long id;
-    long long orderId;
-    long long buyerId;
-    long long sellerId;
+    long long id = 0;
+    long long orderId = 0;
+    long long buyerId = 0;
+    long long sellerId = 0;
 
     std::string reason;        // 买家申请退货的理由
     std::string reviewReason;  // 管理员审核意见（驳回时必填）
     std::string trackingNo;    // 买家寄回商品的快递单号
 
-    ReturnStatus status;
+    ReturnStatus status = ReturnStatus::Pending;
 
     // 乐观锁版本号（REQ-019）
     long long version = 0;

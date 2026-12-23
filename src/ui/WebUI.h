@@ -41,6 +41,10 @@ struct WebUI {
 
     void run();
 
+    // 公共 API
+    std::string readyResponse() const;
+
+
     // 页面
     std::string registrationPage() const;
     std::string helpPage() const;
@@ -122,7 +126,7 @@ struct WebUI {
 
 private:
     struct RegisteredAccount {
-        long long id;
+        long long id = 0;
         std::string username;
     };
 

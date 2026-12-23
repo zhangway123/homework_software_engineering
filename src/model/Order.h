@@ -4,18 +4,18 @@
 #include "common/Clock.h"
 
 struct Order{
-    int id;
-    int reservationId;
-    int buyerId;
-    int sellerId;
-    int commodityId;
+    int id = 0;
+    int reservationId = 0;
+    int buyerId = 0;
+    int sellerId = 0;
+    int commodityId = 0;
 
-    double commodityPrice;
-    int amount;
+    double commodityPrice = 0;
+    int amount = 0;
 
-    double totalPrice;
+    double totalPrice = 0;
 
-    OrderStatus status;
+    OrderStatus status = OrderStatus::PendingPayment;
 
     // 乐观锁版本号（REQ-019）
     long long version = 0;

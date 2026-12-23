@@ -59,6 +59,10 @@ jobs:
         working-directory: tests
         run: make test GTEST_DIR="$RUNNER_TEMP/googletest-1.14.0"
 
+      - name: Run integration tests
+        working-directory: tests
+        run: make integration GTEST_DIR="$RUNNER_TEMP/googletest-1.14.0"
+
       # 覆盖率作为质量门禁：低于 80% 时 CI 失败
       - name: Coverage gate (line coverage >= 80%)
         working-directory: tests

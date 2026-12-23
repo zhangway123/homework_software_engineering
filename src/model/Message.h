@@ -8,10 +8,10 @@
 //
 
 struct Message {
-    long long id;
-    long long conversationId;
-    long long senderId;        // 必须是会话的 buyerId 或 sellerId
-    MessageKind kind;          // Text / Image，枚举加在 model/Enums.h
+    long long id = 0;
+    long long conversationId = 0;
+    long long senderId = 0;    // 必须是会话的 buyerId 或 sellerId
+    MessageKind kind = MessageKind::Text;  // Text / Image，枚举加在 model/Enums.h
     std::string content;       // Text: 正文；Image: 图片地址/路径（不存二进制） (Image暂时不考虑)
     Clock::TimePoint sentAt{};
     bool read = false;         // 可选：UML 里的“是否已读”，要做未读红点才需要

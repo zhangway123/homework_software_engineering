@@ -277,11 +277,35 @@ bool jsonNumberField(const std::string& body, const std::string& key, double& ou
     return true;
 }
 
+// 受检的 double -> 整型转换：拒绝非有限值、小数和越界值（S-01）
+bool checkedInt(double value, int& out) {
+    if (!std::isfinite(value) || std::trunc(value) != value) return false;
+    if (value < static_cast<double>(std::numeric_limits<int>::min()) ||
+        value > static_cast<double>(std::numeric_limits<int>::max()))
+        return false;
+    out = static_cast<int>(value);
+    return true;
+}
+
+bool checkedLongLong(double value, long long& out) {
+    if (!std::isfinite(value) || std::trunc(value) != value) return false;
+    // double 能精确表示的整数上限是 2^53；超出后已无法可靠还原原始 ID
+    constexpr double kExactIntegerLimit = 9007199254740992.0;  // 2^53
+    if (value < -kExactIntegerLimit || value > kExactIntegerLimit) return false;
+    out = static_cast<long long>(value);
+    return true;
+}
+
+bool jsonIntField(const std::string& body, const std::string& key, int& out) {
+    double value = 0;
+    if (!jsonNumberField(body, key, value)) return false;
+    return checkedInt(value, out);
+}
+
 bool jsonLongField(const std::string& body, const std::string& key, long long& out) {
     double value = 0;
     if (!jsonNumberField(body, key, value)) return false;
-    out = static_cast<long long>(value);
-    return true;
+    return checkedLongLong(value, out);
 }
 
 bool jsonBoolField(const std::string& body, const std::string& key, bool& out) {
@@ -1108,6 +1132,15 @@ void serveOne(WebUI& ui, SOCKET client) {
     size_t query = path.find('?');
     if (query != std::string::npos) path.resize(query);
 
+
+    // 由于 OpenAPI 要求的是公开的接口，所以这里不做身份认证 <114514>
+    if (request.method == "GET" &&
+        path == "/v1/ready") {
+
+        sendAll(client, ui.readyResponse());
+
+        return;
+    }
     // 身份只从会话 Cookie 推导，前端传的 id 一概不信
     const long long accountId = ui.sessionAccount(request.cookie);
 
@@ -1166,11 +1199,14 @@ void serveOne(WebUI& ui, SOCKET client) {
     } else if (request.method == "GET" && path == "/api/moderation/conversation") {
         const auto params = parseQuery(request.target);
         const auto it = params.find("ticketId");
-        double ticketId = 0;
-        const bool valid = it != params.end() && parseNumber(it->second, ticketId);
+        double ticketIdValue = 0;
+        long long ticketId = 0;
+        const bool valid = it != params.end() &&
+                           parseNumber(it->second, ticketIdValue) &&
+                           checkedLongLong(ticketIdValue, ticketId);
         const std::string json = valid
-            ? ui.moderationConversationJson(static_cast<long long>(ticketId), accountId)
-            : errorJson("missing ticketId", static_cast<int>(Err::InvalidArg));
+            ? ui.moderationConversationJson(ticketId, accountId)
+            : errorJson("invalid ticketId", static_cast<int>(Err::InvalidArg));
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "GET" && path == "/api/search") {
@@ -1192,11 +1228,14 @@ void serveOne(WebUI& ui, SOCKET client) {
     } else if (request.method == "GET" && path == "/api/messages") {
         const auto params = parseQuery(request.target);
         const auto it = params.find("conversationId");
-        double conversationId = 0;
-        const bool valid = it != params.end() && parseNumber(it->second, conversationId);
+        double conversationIdValue = 0;
+        long long conversationId = 0;
+        const bool valid = it != params.end() &&
+                           parseNumber(it->second, conversationIdValue) &&
+                           checkedLongLong(conversationIdValue, conversationId);
         const std::string json = valid
-            ? ui.messagesJson(static_cast<long long>(conversationId), accountId)
-            : errorJson("missing conversationId", static_cast<int>(Err::InvalidArg));
+            ? ui.messagesJson(conversationId, accountId)
+            : errorJson("invalid conversationId", static_cast<int>(Err::InvalidArg));
         response = httpResponse(200, "OK", jsonType, json);
         logExtra = "  " + json;
     } else if (request.method == "POST" && path == "/api/conversations") {
@@ -3657,6 +3696,41 @@ long long WebUI::sessionAccount(const std::string& cookieHeader) const {
     return it == sessions.end() ? 0 : it->second;
 }
 
+std::string WebUI::readyResponse() const {
+    // 1. 获取当前系统状态的副本
+    const auto state = auth.readReadyState();
+
+    // 2. 指定响应内容类型
+    const char* type =
+        "application/json; charset=utf-8";
+
+    // 3. 存储尚未就绪
+    if (!state.storageReady) {
+        return httpResponse(
+            503,
+            "Service Unavailable",
+            type,
+            R"({"code":"NOT_READY","message":"Storage unavailable"})"
+        );
+    }
+
+    // 4. 构造 JSON 正文
+    std::string body =
+        R"({"ready":true,"contract":"common-v1","project":"market","initialized":)";
+
+    body += state.initialized ? "true" : "false";
+
+    body += "}";
+
+    // 5. 构造完整 HTTP 响应
+    return httpResponse(
+        200,
+        "OK",
+        type,
+        body
+    );
+}
+
 std::string WebUI::createSession(long long accountId) {
     const std::string token = randomToken();  // 生成 token 不碰共享状态，放在锁外
     {
@@ -3748,6 +3822,8 @@ WebReply WebUI::handleLogout(const std::string& cookieHeader) {
                           std::string(secureCookie_ ? "; Secure" : "") + "\r\n"};
 }
 
+
+
 std::string WebUI::handleCreateAccount(const std::string& body, long long accountId) {
     // 后台建号仅管理员可用（REQ-003 / REQ-004 / D-001）
     if (accountId == 0)
@@ -3760,10 +3836,10 @@ std::string WebUI::handleCreateAccount(const std::string& body, long long accoun
 
     std::string username;
     std::string password;
-    double roleValue = 0;
+    int roleValue = 0;
     if (!jsonStringField(body, "username", username) ||
         !jsonStringField(body, "password", password) ||
-        !jsonNumberField(body, "role", roleValue)) {
+        !jsonIntField(body, "role", roleValue)) {
         std::cout << "[dev] missing username/password/role\n";
         return errorJson("请求体缺少 username / password / role", -1);
     }
@@ -3845,19 +3921,20 @@ std::string WebUI::handleSaveDraft(const std::string& body, long long accountId)
     std::string description;
     std::string category;
     double price = 0;
-    double remaining = 0;
+    int remaining = 0;
     jsonStringField(body, "title", title);
     jsonStringField(body, "description", description);
     jsonStringField(body, "category", category);
-    if (!jsonNumberField(body, "price", price) ||
-        !jsonNumberField(body, "remaining", remaining))
-        return errorJson("请求体缺少 price / remaining", static_cast<int>(Err::InvalidArg));
+    if (!jsonNumberField(body, "price", price))
+        return errorJson("请求体缺少 price", static_cast<int>(Err::InvalidArg));
+    if (!jsonIntField(body, "remaining", remaining))
+        return errorJson("remaining 必须是非负整数", static_cast<int>(Err::InvalidArg));
 
     long long version = -1;
     jsonLongField(body, "version", version);  // 缺省 -1 表示不做乐观锁校验
 
     Status status = products.saveDraft(accountId, productId, title, description, category,
-                                       price, static_cast<int>(remaining), version);
+                                       price, remaining, version);
     if (!status.ok()) {
         std::cout << "[product] saveDraft " << productId << " by " << accountId
                   << " failed: " << status.msg
@@ -3902,20 +3979,22 @@ std::string WebUI::handleSubmitModification(const std::string& body, long long a
         return errorJson("请求体缺少 productId", -1);
 
     std::string title, description, category;
-    double price = 0, remaining = 0;
+    double price = 0;
+    int remaining = 0;
     jsonStringField(body, "title", title);
     jsonStringField(body, "description", description);
     jsonStringField(body, "category", category);
-    if (!jsonNumberField(body, "price", price) ||
-        !jsonNumberField(body, "remaining", remaining))
-        return errorJson("请求体缺少 price / remaining", static_cast<int>(Err::InvalidArg));
+    if (!jsonNumberField(body, "price", price))
+        return errorJson("请求体缺少 price", static_cast<int>(Err::InvalidArg));
+    if (!jsonIntField(body, "remaining", remaining))
+        return errorJson("remaining 必须是非负整数", static_cast<int>(Err::InvalidArg));
 
     long long version = -1;
     jsonLongField(body, "version", version);
 
     Result<long long> result = products.submitModification(
         accountId, productId, title, description, category, price,
-        static_cast<int>(remaining), version);
+        remaining, version);
     if (!result.ok())
         return errorJson(result.msg, static_cast<int>(result.code));
     return "{\"ok\":true,\"reviewApplicationId\":" + std::to_string(result.value) + "}";
@@ -4000,12 +4079,15 @@ std::string WebUI::handleReserve(const std::string& body, long long accountId) {
         return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
 
     long long productId = 0;
-    double amount = 1;
+    int amount = 1;
     if (!jsonLongField(body, "productId", productId))
         return errorJson("请求体缺少 productId", -1);
-    jsonNumberField(body, "amount", amount);  // 缺省按 1 件处理
+    // amount 缺省按 1 件处理；显式传入时必须是正整数
+    if (body.find("\"amount\"") != std::string::npos &&
+        !jsonIntField(body, "amount", amount))
+        return errorJson("amount 必须是正整数", static_cast<int>(Err::InvalidArg));
 
-    Result<long long> result = trades.reserve(accountId, productId, static_cast<int>(amount));
+    Result<long long> result = trades.reserve(accountId, productId, amount);
     if (!result.ok()) {
         std::cout << "[trade] reserve product " << productId << " by " << accountId
                   << " failed: " << result.msg
@@ -4054,7 +4136,7 @@ std::string WebUI::handleConfirmReservation(const std::string& body, long long a
     jsonLongField(body, "version", version);
 
     Result<long long> result = trades.confirmReservation(
-        accountId, reservationId, static_cast<int>(changedPrice), version);
+        accountId, reservationId, changedPrice, version);
     if (!result.ok()) {
         std::cout << "[trade] confirm reservation " << reservationId << " by " << accountId
                   << " failed: " << result.msg
@@ -4357,13 +4439,13 @@ std::string WebUI::handleRate(const std::string& body, long long accountId) {
     if (accountId == 0)
         return errorJson("请先登录", static_cast<int>(Err::Unauthorized));
     long long orderId = 0;
-    double score = 0;
+    int score = 0;
     if (!jsonLongField(body, "orderId", orderId) ||
-        !jsonNumberField(body, "score", score))
+        !jsonIntField(body, "score", score))
         return errorJson("请求体缺少 orderId / score", static_cast<int>(Err::InvalidArg));
     std::string content;
     jsonStringField(body, "content", content);
-    Status status = ratings.rate(accountId, orderId, static_cast<int>(score), content);
+    Status status = ratings.rate(accountId, orderId, score, content);
     if (!status.ok()) return errorJson(status.msg, static_cast<int>(status.code));
     return okJson();
 }
